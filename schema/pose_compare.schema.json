@@ -1,0 +1,102 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Parameters for pose_compare",
+  "type": "object",
+  "definitions": {
+    "topic": { "type": "string", "minLength": 1 },
+    "qos": {
+      "type": "object",
+      "properties": {
+        "reliability": { "type": "string", "enum": ["reliable", "best_effort"] },
+        "durability": { "type": "string", "enum": ["volatile", "transient_local"] },
+        "history": { "type": "string", "enum": ["keep_last", "keep_all"] },
+        "depth": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Queue depth; used with history keep_last."
+        }
+      },
+      "required": ["reliability", "durability", "history", "depth"],
+      "additionalProperties": false
+    },
+    "pose_compare": {
+      "type": "object",
+      "properties": {
+        "topics": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": { "pose": { "$ref": "#/definitions/topic" } },
+              "required": ["pose"],
+              "additionalProperties": false
+            },
+            "output": {
+              "type": "object",
+              "properties": { "comparison": { "$ref": "#/definitions/topic" } },
+              "required": ["comparison"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["input", "output"],
+          "additionalProperties": false
+        },
+        "qos": {
+          "type": "object",
+          "properties": {
+            "input": {
+              "type": "object",
+              "properties": { "pose": { "$ref": "#/definitions/qos" } },
+              "required": ["pose"],
+              "additionalProperties": false
+            },
+            "output": {
+              "type": "object",
+              "properties": { "comparison": { "$ref": "#/definitions/qos" } },
+              "required": ["comparison"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["input", "output"],
+          "additionalProperties": false
+        },
+        "target": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether a target pose is set. false: every request FAILED (no target)."
+            },
+            "position": {
+              "type": "object",
+              "description": "Target position, camera frame, metres; used only when enabled is true.",
+              "properties": {
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "z": { "type": "number" }
+              },
+              "required": ["x", "y", "z"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["enabled", "position"],
+          "additionalProperties": false
+        }
+      },
+      "required": ["topics", "qos", "target"],
+      "additionalProperties": false
+    }
+  },
+  "properties": {
+    "/**": {
+      "type": "object",
+      "properties": {
+        "ros__parameters": { "$ref": "#/definitions/pose_compare" }
+      },
+      "required": ["ros__parameters"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["/**"],
+  "additionalProperties": false
+}

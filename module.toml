@@ -1,0 +1,13 @@
+# Ports of pose_compare for the scheduler (pipeline_scheduler module
+# contract). Must match topics.<dir>.<port> and qos.<dir>.<port> in
+# config/pose_compare.param.yaml.
+[module]
+name = "pose_compare"
+
+[[inputs]]
+port = "pose"
+type = "vision_interfaces/msg/ObjectPoseArray"
+
+[[outputs]]
+port = "comparison"
+type = "vision_interfaces/msg/PoseComparisonArray"

@@ -6,3 +6,4 @@ license = "Apache-2.0"
 description = "Pure-Rust core of pose_compare: xyz difference between an object pose and a target pose in the camera frame (no ROS, D9)."
 
 [dependencies]
+log.workspace = true
