@@ -7,9 +7,10 @@ docker_run := "docker run --rm -u " + `id -u` + ":" + `id -g` + " -v " + justfil
 dev-image:
     docker build -q -t {{image}} -f {{justfile_directory()}}/docker/dev.Dockerfile {{justfile_directory()}}/docker
 
-# Run all core unit tests inside Docker (no ROS needed).
+# Run all core unit tests inside Docker (no ROS needed), then check the CI workflow.
 test *args: dev-image
     {{docker_run}} cargo test --workspace {{args}}
+    docker run --rm -v {{justfile_directory()}}:/ws -w /ws alpine:3.20 sh tests/ci_gate_test.sh
 
 # Format check + clippy inside Docker.
 lint: dev-image
