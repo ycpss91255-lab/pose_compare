@@ -25,3 +25,10 @@ setup() {
   [ "${name}" = node_ros ]
   [ "${build_type}" = ament_cargo ]
 }
+
+@test "ros/package.xml depends on vision_interfaces (pose_compare#2: ObjectPoseArray in, PoseComparisonArray out)" {
+  local deps
+  deps="$(yq -p xml -oy '[.package.depend] | flatten | .[]' "${RS_SRC}/ros/package.xml")"
+  echo "depend: [${deps}]"
+  grep -qx vision_interfaces <<<"${deps}"
+}

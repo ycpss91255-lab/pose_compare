@@ -1,6 +1,7 @@
 #!/bin/sh
-# Checks README.md (ros_node-rs#1 acceptance: the README explains how to
-# create a node repo from this template).
+# Checks README.md (pose_compare#2 acceptance: the README covers purpose,
+# inputs and outputs, parameters with their defaults, and how the pure-Rust
+# core is wrapped by the ROS layer).
 # Run: docker run --rm -v "$PWD":/w -w /w alpine:3.20 sh test/sh/readme_test.sh
 # POSIX sh + busybox grep/awk only. Prints FAIL lines, then PASS or FAILED.
 
@@ -48,84 +49,81 @@ fi
 
 # --- 1. title ----------------------------------------------------------------
 first=$(grep -m1 '^# ' "$DOC")
-[ "$first" = "# ros_node-rs" ] || fail "title is '$first', want '# ros_node-rs'"
-if grep -qF 'rust_ros2_template' "$DOC"; then
-	fail "old name rust_ros2_template still in $DOC"
-fi
+[ "$first" = "# pose_compare" ] || fail "title is '$first', want '# pose_compare'"
+# The template's example node and template-only text are gone.
+for old in 'ros_node.param.yaml' 'ros_node.launch.xml' 'Prefixer' 'processing.prefix' 'Use this template'; do
+	if grep -qF -e "$old" "$DOC"; then
+		fail "template text '$old' still in $DOC"
+	fi
+done
 
-# --- 2. creating a node repo from the template --------------------------------
-need_in '從範本建立 node repo' \
-	'Use this template' \
-	'node_ros' \
-	'ros_node' \
-	'config/ros_node.param.yaml' \
-	'schema/ros_node.schema.json' \
-	'launch/ros_node.launch.xml' \
-	'ros/share/config' \
-	'symlink' \
-	'just test'
+# --- 2. purpose ------------------------------------------------------------------
+need_in '用途' \
+	'ObjectPose' \
+	'dx' 'dy' 'dz' 'distance' \
+	'FAILED'
 
-# --- 3. layout -----------------------------------------------------------------
-need_in '目錄結構' \
-	'core/' 'ros/' 'config/' 'schema/' 'launch/' 'test/' 'doc/node-spec.md'
+# --- 3. inputs and outputs ----------------------------------------------------------
+need_in '輸入輸出' \
+	'~/input/pose' \
+	'vision_interfaces/msg/ObjectPoseArray' \
+	'~/output/comparison' \
+	'vision_interfaces/msg/PoseComparisonArray' \
+	'prompt_name' \
+	'instance_id' \
+	'request_id' \
+	'module.toml'
 
-# --- 4. development ---------------------------------------------------------------
-need_in '開發' 'just build' 'just test' 'just lint' 'Docker'
-
-# --- 5. running -------------------------------------------------------------------
-need_in '執行' \
-	'ros2 launch node_ros ros_node.launch.xml' \
-	'deploy_param_file' \
-	'-p' \
-	'topics.input.' \
-	'topics.output.' \
+# --- 4. parameters and defaults --------------------------------------------------------
+need_in '參數與預設值' \
+	'config/pose_compare.param.yaml' \
+	'schema/pose_compare.schema.json' \
+	'target.enabled' \
+	'false' \
+	'target.position.x' \
+	'target.position.y' \
+	'target.position.z' \
+	'topics.input.pose' \
+	'topics.output.comparison' \
 	'qos.' \
-	'node_ready' \
-	'healthcheck'
-if has_heading '執行'; then
-	run_body=$(section '執行')
+	'deploy_param_file'
+if has_heading '參數與預設值'; then
 	# Layer order: repo file < deployment file < -p, on one line.
-	printf '%s\n' "$run_body" | grep -F '<' | grep -F -- '-p' | grep -qE '部署' ||
-		fail "section '## 執行' has no line giving the layer order (repo file < 部署 < -p)"
-	# A base healthcheck TOML example: a toml code block with a test = [...] line
-	# that runs node_ready.
-	printf '%s\n' "$run_body" |
-		awk '/^[[:space:]]*```toml/ { inblk = 1; next } /^[[:space:]]*```/ { inblk = 0 } inblk' |
-		grep -E '^[[:space:]]*test[[:space:]]*=' | grep -qF 'node_ready' ||
-		fail "section '## 執行' has no toml block with a 'test = [... node_ready ...]' healthcheck line"
+	section '參數與預設值' | grep -F '<' | grep -F -- '-p' | grep -qE '部署' ||
+		fail "section '## 參數與預設值' has no line giving the layer order (repo file < 部署 < -p)"
 fi
 
-# --- 6. shared image ----------------------------------------------------------------
-need_in '共用映像' \
-	'ghcr.io/ycpss91255-lab/ros_node-rs:main-rust-base' \
-	'<tag>-rust-base' \
-	'source /opt/ros/humble/setup.bash' \
-	'base#2590' \
-	'setup.toml' \
-	'build_args' \
-	'APT_MIRROR_UBUNTU=archive.ubuntu.com'
+# --- 5. from the core to ROS ------------------------------------------------------------
+need_in '從核心到 ROS' \
+	'core/' \
+	'pose_compare_core' \
+	'compare' \
+	'ros/' \
+	'node_ros' \
+	'compare_array' \
+	'NoTarget' \
+	'NoItems'
 
-# --- 7. interface packages ----------------------------------------------------------
-need_in '介面套件' 'vision_interfaces' 'v0.1.0' 'colcon' 'use ros_env::vision_interfaces;'
+# --- 6. development and running ------------------------------------------------------------
+need_in '開發' 'just build' 'just test' 'just lint' 'Docker'
+need_in '執行' \
+	'ros2 launch node_ros pose_compare.launch.xml' \
+	'ros2 run node_ros pose_compare' \
+	'node_ready'
 
-# --- 8. QoS notes ---------------------------------------------------------------------
-need_in 'QoS 注意事項' 'SensorDataQoS'
-
-# --- 9. link to the node spec -----------------------------------------------------------
+# --- 7. link to the node spec -----------------------------------------------------------
 grep -qE '\]\((\./)?doc/node-spec\.md(#[^)]*)?\)' "$DOC" ||
 	fail "no markdown link to doc/node-spec.md"
 
-# --- 10. privacy and naming ---------------------------------------------------------------
-# No absolute home paths; local images are written <user>/ros_node-rs:<tag>.
+# --- 8. privacy and naming ---------------------------------------------------------------
+# No absolute home paths; local images are written <user>/pose_compare:<tag>.
 for pat in '/home/' '/Users/' '/root/'; do
 	if grep -qF "$pat" "$DOC"; then
 		fail "$DOC contains a home path ('$pat'): $(grep -nF "$pat" "$DOC" | head -n 3)"
 	fi
 done
-bad=$(grep -oE '[^[:space:]`"(]+/ros_node-rs:devel' "$DOC" | grep -vxF '<user>/ros_node-rs:devel')
-[ -z "$bad" ] || fail "local image names must be '<user>/ros_node-rs:devel', found: $bad"
-grep -qF '<user>/ros_node-rs:devel' "$DOC" ||
-	fail "$DOC does not name the local image '<user>/ros_node-rs:devel'"
+bad=$(grep -oE '[^[:space:]`"(]+/(ros_node-rs|pose_compare):devel' "$DOC" | grep -vxF '<user>/pose_compare:devel')
+[ -z "$bad" ] || fail "local image names must be '<user>/pose_compare:devel', found: $bad"
 
 # --- result ---------------------------------------------------------------------------------
 if [ "$failures" -ne 0 ]; then

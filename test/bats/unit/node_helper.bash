@@ -1,5 +1,10 @@
-# Shared helpers for the specs that run the example node ros_node
-# (06_example_node, 07_param_layers_qos). Load after test_helper.
+# Shared helpers for the specs that run the node pose_compare
+# (06_pose_compare_node, 07_param_layers_qos, 09_logging, 10_ready,
+# 11_pose_compare_io). Load after test_helper.
+#
+# The node subscribes ~/input/pose (vision_interfaces/msg/ObjectPoseArray)
+# and publishes ~/output/comparison (vision_interfaces/msg/PoseComparisonArray);
+# vision_interfaces v0.1.0 must be available to colcon and to the ros2 CLI.
 #
 # The repo is colcon-built once per container run from its own writable
 # copy (${RS_WS}/node_src). That copy also gets files planted under config/
@@ -10,9 +15,12 @@
 # Each node test runs on its own ROS_DOMAIN_ID (localhost only), under a
 # timeout; node_teardown stops the node (and the launch process).
 
-NODE=/t/ros_node
-IN_TOPIC=/t/ros_node/input/data
-OUT_TOPIC=/t/ros_node/output/data
+NODE_EXEC=pose_compare
+NODE=/t/pose_compare
+IN_TOPIC=/t/pose_compare/input/pose
+OUT_TOPIC=/t/pose_compare/output/comparison
+IN_TYPE=vision_interfaces/msg/ObjectPoseArray
+OUT_TYPE=vision_interfaces/msg/PoseComparisonArray
 NODE_WS="${RS_WS}/node_ws"
 NODE_SRC="${RS_WS}/node_src"
 
@@ -97,20 +105,15 @@ share_dir() {
 # Installed repo param file (fails if missing).
 repo_params() {
   local f
-  f="$(share_dir)/config/ros_node.param.yaml"
+  f="$(share_dir)/config/pose_compare.param.yaml"
   [[ -f "${f}" ]] || { echo "not installed: ${f}" >&2; return 1; }
   echo "${f}"
 }
 
-# The processing.prefix value written in a param file.
-prefix_in() {
-  python3 -c '
-import sys, yaml
-p = yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"]["processing"]["prefix"]
-if not isinstance(p, str):
-    sys.exit("processing.prefix is not a string: %r" % (p,))
-print(p)
-' "$1"
+# Target arguments for a node run: -p target.enabled:=true and
+# target.position.{x,y,z} (metres).  target_args <x> <y> <z>
+target_args() {
+  echo "-p target.enabled:=true -p target.position.x:=$1 -p target.position.y:=$2 -p target.position.z:=$3"
 }
 
 # start_node <cmd...>: run cmd under timeout (its own process group), in
@@ -121,7 +124,7 @@ start_node() {
 }
 
 # start_launch [<name>:=<value>...]: `ros2 launch` the installed
-# ros_node.launch.xml pushed into namespace /t, via a wrapper launch file
+# pose_compare.launch.xml pushed into namespace /t, via a wrapper launch file
 # that passes the given launch arguments to the include.
 start_launch() {
   require_build || return 1
@@ -133,7 +136,7 @@ start_launch() {
 <launch>
   <group>
     <push-ros-namespace namespace="t"/>
-    <include file="\$(find-pkg-share node_ros)/launch/ros_node.launch.xml">
+    <include file="\$(find-pkg-share node_ros)/launch/pose_compare.launch.xml">
 ${args}    </include>
   </group>
 </launch>
@@ -141,10 +144,10 @@ XML
   start_node ros2 launch "${wrapper}"
 }
 
-# start_run <ros args...>: `ros2 run node_ros ros_node` in namespace /t.
+# start_run <ros args...>: `ros2 run node_ros pose_compare` in namespace /t.
 start_run() {
   require_build || return 1
-  start_node ros2 run node_ros ros_node --ros-args -r __ns:=/t "$@"
+  start_node ros2 run node_ros "${NODE_EXEC}" --ros-args -r __ns:=/t "$@"
 }
 
 # Topics listed under "<section>:" of `ros2 node info`, minus the ones
@@ -162,7 +165,7 @@ dump_node_log() {
   cat "${NODE_LOG}"
 }
 
-# wait_for_endpoints: poll `ros2 node info /t/ros_node` until it shows a
+# wait_for_endpoints: poll `ros2 node info /t/pose_compare` until it shows a
 # subscriber and a publisher of its own (~30 s). Sets SUBS / PUBS.
 wait_for_endpoints() {
   local info=""
@@ -185,16 +188,40 @@ wait_for_endpoints() {
   return 1
 }
 
-# roundtrip <text>: publish std_msgs/String <text> on the input until one
-# message arrives on the output; prints the received data.
+# poses_msg <request_id> [<prompt_name>:<instance_id>:<x>:<y>:<z>]...: an
+# ObjectPoseArray in `ros2 topic pub` YAML; header.frame_id is "cam",
+# header.stamp 12.5 s; orientation identity, normal (0, 0, -1).
+poses_msg() {
+  python3 -c '
+import json, sys
+rid, items = sys.argv[1], sys.argv[2:]
+poses = []
+for it in items:
+    name, iid, x, y, z = it.split(":")
+    poses.append({
+        "prompt_name": name, "instance_id": int(iid),
+        "pose": {"position": {"x": float(x), "y": float(y), "z": float(z)},
+                 "orientation": {"x": 0.0, "y": 0.0, "z": 0.0, "w": 1.0}},
+        "normal": {"x": 0.0, "y": 0.0, "z": -1.0},
+    })
+print(json.dumps({"header": {"request_id": rid,
+                             "stamp": {"sec": 12, "nanosec": 500000000},
+                             "frame_id": "cam"},
+                  "poses": poses}))
+' "$@"
+}
+
+# roundtrip <msg>: publish the ObjectPoseArray <msg> (poses_msg) on the
+# input until one PoseComparisonArray arrives on the output. Sets RECEIVED
+# to that message as YAML (read it with received_get).
 roundtrip() {
-  local text="$1" got="${BATS_TEST_TMPDIR}/echo.out"
+  local msg="$1" got="${BATS_TEST_TMPDIR}/echo.out"
   wait_for_endpoints || return 1
-  timeout --kill-after=5 30 ros2 topic echo --no-daemon --once --field data "${OUT_TOPIC}" std_msgs/msg/String \
+  timeout --kill-after=5 30 ros2 topic echo --no-daemon --once "${OUT_TOPIC}" "${OUT_TYPE}" \
     >"${got}" 2>&1 &
   local echo_pid=$!
-  timeout --signal=INT --kill-after=5 40 ros2 topic pub -r 2 "${IN_TOPIC}" std_msgs/msg/String \
-    "{data: '${text}'}" >/dev/null 2>&1 3>&- &
+  timeout --signal=INT --kill-after=5 40 ros2 topic pub -r 2 "${IN_TOPIC}" "${IN_TYPE}" \
+    "${msg}" >/dev/null 2>&1 3>&- &
   PUB_PID=$!
   local rc=0
   wait "${echo_pid}" || rc=$?
@@ -205,7 +232,43 @@ roundtrip() {
     dump_node_log
     return 1
   fi
-  # `--field data` prints the value, then a `---` separator. Read by the specs.
-  # shellcheck disable=SC2034
+  # shellcheck disable=SC2034 # read by the specs through received_get
   RECEIVED="$(sed '/^---$/d' "${got}")"
+}
+
+# received_get <python expression on m>: evaluate against the RECEIVED
+# message (a dict), e.g. received_get 'm["comparisons"][0]["dx"]'.
+received_get() {
+  python3 -c '
+import sys, yaml
+m = yaml.safe_load(sys.stdin.read())
+print(eval(sys.argv[1]))
+' "$1" <<<"${RECEIVED}"
+}
+
+# expect_no_output <msg> <seconds>: publish <msg> (3 times, once the
+# subscription is matched) and fail if anything arrives on the output
+# within <seconds>.
+expect_no_output() {
+  local msg="$1" secs="$2" got="${BATS_TEST_TMPDIR}/silence.out"
+  wait_for_endpoints || return 1
+  timeout --signal=INT --kill-after=5 "$((secs + 10))" \
+    ros2 topic echo --no-daemon --once "${OUT_TOPIC}" "${OUT_TYPE}" >"${got}" 2>&1 3>&- &
+  local echo_pid=$!
+  sleep 2
+  timeout --signal=INT --kill-after=5 30 ros2 topic pub -w 1 -t 3 -r 2 "${IN_TOPIC}" "${IN_TYPE}" \
+    "${msg}" >/dev/null 2>&1 3>&- || true
+  sleep "${secs}"
+  kill -INT -- "-${echo_pid}" 2>/dev/null || kill -INT "${echo_pid}" 2>/dev/null || true
+  wait "${echo_pid}" 2>/dev/null || true
+  if grep -q 'comparisons' "${got}"; then
+    echo "unexpected message on ${OUT_TOPIC}:"
+    cat "${got}"
+    return 1
+  fi
+  if ! kill -0 "${NODE_PID}" 2>/dev/null; then
+    echo "node exited"
+    dump_node_log
+    return 1
+  fi
 }
