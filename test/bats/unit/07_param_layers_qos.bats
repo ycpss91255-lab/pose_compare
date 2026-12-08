@@ -179,7 +179,7 @@ YAML
   ros__parameters:
     qos:
       output:
-        data:
+        comparison:
           reliability: $(flip "${rel}")
 YAML
   start_launch "${DEPLOY_ARG}:=${deploy}"

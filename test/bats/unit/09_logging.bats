@@ -125,8 +125,12 @@ wait_for_fail() {
   recs="$(rosout_records "${ROS_WARN}")"
   echo "records >= WARN after r-ok-1: [${recs}]"
   [ -z "${recs}" ] || { echo "warning for a request that succeeded"; false; }
-  # Control: the recording works (a failing request does show up).
+  # Control: the recording works (a failing request does show up). Stop
+  # the recorder first: node_teardown waits for every background job,
+  # the recorder included; then record afresh for the second node.
+  stop_rosout
   node_teardown
+  start_rosout
   start_run --params-file "$(repo_params)"
   expect_no_output "$(poses_msg r-control-1 obj:1:0.1:0.2:0.3)" 1
   wait_for_fail r-control-1 ||

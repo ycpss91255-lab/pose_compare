@@ -24,7 +24,9 @@ setup_file() {
 setup() {
   load test_helper
   load node_helper
-  node_setup 230
+  # ROS_DOMAIN_ID 191-198: Fast DDS allows at most 232, and the other
+  # node specs use 101-109, 141-150, 171-186, 201-203 and 211-221.
+  node_setup 190
 }
 
 teardown() {

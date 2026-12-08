@@ -90,7 +90,11 @@ fn one_comparison_per_pose_in_input_order() {
         .collect();
     assert_eq!(
         ids,
-        vec![("a".to_string(), 3), ("b".to_string(), 0), ("a".to_string(), 7)]
+        vec![
+            ("a".to_string(), 3),
+            ("b".to_string(), 0),
+            ("a".to_string(), 7)
+        ]
     );
 }
 
@@ -141,7 +145,11 @@ fn known_values_measured_minus_target() {
     assert!((c.dx - 1.0).abs() < EPS, "dx {}", c.dx);
     assert!(c.dy.abs() < EPS, "dy {}", c.dy);
     assert!((c.dz - 1.0).abs() < EPS, "dz {}", c.dz);
-    assert!((c.distance - 2f64.sqrt()).abs() < EPS, "distance {}", c.distance);
+    assert!(
+        (c.distance - 2f64.sqrt()).abs() < EPS,
+        "distance {}",
+        c.distance
+    );
 }
 
 #[test]
