@@ -423,6 +423,26 @@ RUN /usr/local/libexec/base/apt-retry.sh 4 15 -- apt-get install -y --no-install
     rm -rf /var/lib/apt/lists/* && \
     dpkg-query -W > /usr/local/share/base/packages.txt
 
+# pose_compare: vision_interfaces, pinned to tag v0.1.0 (commit checked),
+# built with the image's generators (C/C++, Python, rosidl_generator_rs)
+# and installed into /opt/ros/${ROS_DISTRO} like a ROS deb. So every
+# `source /opt/ros/${ROS_DISTRO}/setup.bash` finds it: the ros2 CLI, colcon
+# and ros-env (share/vision_interfaces/rust, read at cargo build time).
+# Here, before the devel stage's cargo-fetch, because cargo runs offline
+# later and nothing at test time may download it.
+RUN vi_src=/tmp/vision_interfaces && \
+    git clone --branch v0.1.0 --depth 1 \
+        https://github.com/ycpss91255-lab/vision_interfaces.git "${vi_src}" && \
+    test "$(git -C "${vi_src}" rev-parse HEAD)" = ce678b05dd4c97e0e4b044ed746294329b6420c0 && \
+    set +u && . "/opt/ros/${ROS_DISTRO}/setup.bash" && set -u && \
+    cmake -S "${vi_src}" -B "${vi_src}/build" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="/opt/ros/${ROS_DISTRO}" \
+        -DBUILD_TESTING=OFF && \
+    cmake --build "${vi_src}/build" -j "$(nproc)" && \
+    cmake --install "${vi_src}/build" && \
+    rm -rf "${vi_src}"
+
 ############################## devel ##############################
 FROM devel-base AS devel
 
@@ -501,13 +521,12 @@ COPY --chown="${USER}":"${GROUP}" --chmod=0755 "${CONFIG_SRC}" "${CONFIG_DIR}"
 # CARGO_HOME layout is described in rust-base).
 COPY Cargo.toml Cargo.lock /tmp/cargo-fetch/
 COPY core/Cargo.toml /tmp/cargo-fetch/core/
-COPY example_core/Cargo.toml /tmp/cargo-fetch/example_core/
 COPY ros/Cargo.toml /tmp/cargo-fetch/ros/
 # Cargo rejects a manifest whose targets have no source file, so every
 # target needs an empty stub here: when you add a bin / example / bench
 # target to a crate, add its stub file to the touch list below.
-RUN mkdir -p /tmp/cargo-fetch/core/src /tmp/cargo-fetch/example_core/src /tmp/cargo-fetch/ros/src/bin && \
-    touch /tmp/cargo-fetch/core/src/lib.rs /tmp/cargo-fetch/example_core/src/lib.rs /tmp/cargo-fetch/ros/src/lib.rs \
+RUN mkdir -p /tmp/cargo-fetch/core/src /tmp/cargo-fetch/ros/src/bin && \
+    touch /tmp/cargo-fetch/core/src/lib.rs /tmp/cargo-fetch/ros/src/lib.rs \
           /tmp/cargo-fetch/ros/src/main.rs /tmp/cargo-fetch/ros/src/bin/node_ready.rs && \
     cargo fetch --locked --manifest-path /tmp/cargo-fetch/Cargo.toml && \
     rm -rf /tmp/cargo-fetch && \

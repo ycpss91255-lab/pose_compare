@@ -3,11 +3,12 @@
 <package format="3">
   <name>node_ros</name>
   <version>0.1.0</version>
-  <description>ROS 2 adapter around node_core (rclrs), with the example node ros_node.</description>
-  <maintainer email="noreply@example.com">ros_node-rs</maintainer>
+  <description>ROS 2 layer of pose_compare (rclrs): the node pose_compare around pose_compare_core.</description>
+  <maintainer email="noreply@example.com">pose_compare</maintainer>
   <license>Apache-2.0</license>
 
-  <depend>std_msgs</depend>
+  <!-- v0.1.0 (tag), installed in the image: see the Dockerfile. -->
+  <depend>vision_interfaces</depend>
 
   <exec_depend>ros2launch</exec_depend>
 

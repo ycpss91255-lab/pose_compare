@@ -1,7 +1,7 @@
 # Pin the image name: inside a "<name>_ws" workspace directory the default
 # rules resolve to "<name>" (suffix:_ws), which every repo there would share.
 [[image.rules]]
-rule = "string:ros_node-rs"
+rule = "string:pose_compare"
 
 [[image.rules]]
 rule = "prefix:docker_"

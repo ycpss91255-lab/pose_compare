@@ -1,8 +1,6 @@
 [workspace]
 resolver = "2"
-# example_core: the template's example core (node_core, Prefixer), kept only
-# so the imported ros/ layer still builds; removed once ros/ uses core/.
-members = ["core", "example_core", "ros"]
+members = ["core", "ros"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,7 +11,6 @@ license = "Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-node_core = { path = "example_core" }
 pose_compare_core = { path = "core" }
 rclrs = "0.8"
 # Signal handling for a normal exit (node_ros::shutdown); already in the

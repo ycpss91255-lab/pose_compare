@@ -1,0 +1,31 @@
+# Repo default parameters of pose_compare: every default lives here, not in code.
+/**:
+  ros__parameters:
+    topics:
+      input:
+        pose: ~/input/pose
+      output:
+        comparison: ~/output/comparison
+    # Between processing stages: reliable, volatile, keep last.
+    qos:
+      input:
+        pose:
+          reliability: reliable
+          durability: volatile
+          history: keep_last
+          depth: 10
+      output:
+        comparison:
+          reliability: reliable
+          durability: volatile
+          history: keep_last
+          depth: 10
+    # Target pose every measured pose is compared with (camera frame, metres).
+    # No target by default: every request FAILED until a deployment param
+    # file or -p sets target.enabled true together with the position.
+    target:
+      enabled: false
+      position:
+        x: 0.0
+        y: 0.0
+        z: 0.0

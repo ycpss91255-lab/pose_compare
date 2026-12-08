@@ -1,6 +1,6 @@
 [package]
 name = "node_ros"
-description = "ROS 2 adapter: wraps node_core with rclrs."
+description = "ROS 2 adapter: wraps pose_compare_core with rclrs."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,14 +10,13 @@ publish.workspace = true
 [dependencies]
 libc.workspace = true
 log.workspace = true
-node_core.workspace = true
 pose_compare_core.workspace = true
 rclrs.workspace = true
 ros-env.workspace = true
 
-# The example node (ROS executable `ros2 run node_ros ros_node`).
+# The node (ROS executable `ros2 run node_ros pose_compare`).
 [[bin]]
-name = "ros_node"
+name = "pose_compare"
 path = "src/main.rs"
 
 # Health check `node_ready <node full name>` (node_ros::ready).

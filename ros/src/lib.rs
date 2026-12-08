@@ -1,9 +1,11 @@
-//! ROS 2 adapter around `node_core`, built on rclrs. Needs a sourced ROS
-//! environment (ROS_DISTRO, AMENT_PREFIX_PATH) to build.
+//! ROS 2 layer of pose_compare around `pose_compare_core`, built on rclrs.
+//! Needs a sourced ROS environment (ROS_DISTRO, AMENT_PREFIX_PATH) with
+//! vision_interfaces v0.1.0 to build.
 
-pub use node_core;
+pub use pose_compare_core;
 pub use rclrs;
 
+pub mod convert;
 pub mod logging;
 pub mod params;
 pub mod qos;

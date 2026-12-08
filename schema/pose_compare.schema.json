@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Parameters for ros_node",
+  "title": "Parameters for pose_compare",
   "type": "object",
   "definitions": {
     "topic": { "type": "string", "minLength": 1 },
@@ -19,7 +19,7 @@
       "required": ["reliability", "durability", "history", "depth"],
       "additionalProperties": false
     },
-    "ros_node": {
+    "pose_compare": {
       "type": "object",
       "properties": {
         "topics": {
@@ -27,14 +27,14 @@
           "properties": {
             "input": {
               "type": "object",
-              "properties": { "data": { "$ref": "#/definitions/topic" } },
-              "required": ["data"],
+              "properties": { "pose": { "$ref": "#/definitions/topic" } },
+              "required": ["pose"],
               "additionalProperties": false
             },
             "output": {
               "type": "object",
-              "properties": { "data": { "$ref": "#/definitions/topic" } },
-              "required": ["data"],
+              "properties": { "comparison": { "$ref": "#/definitions/topic" } },
+              "required": ["comparison"],
               "additionalProperties": false
             }
           },
@@ -46,33 +46,44 @@
           "properties": {
             "input": {
               "type": "object",
-              "properties": { "data": { "$ref": "#/definitions/qos" } },
-              "required": ["data"],
+              "properties": { "pose": { "$ref": "#/definitions/qos" } },
+              "required": ["pose"],
               "additionalProperties": false
             },
             "output": {
               "type": "object",
-              "properties": { "data": { "$ref": "#/definitions/qos" } },
-              "required": ["data"],
+              "properties": { "comparison": { "$ref": "#/definitions/qos" } },
+              "required": ["comparison"],
               "additionalProperties": false
             }
           },
           "required": ["input", "output"],
           "additionalProperties": false
         },
-        "processing": {
+        "target": {
           "type": "object",
           "properties": {
-            "prefix": {
-              "type": "string",
-              "description": "Put in front of every message from input/data before it is published on output/data."
+            "enabled": {
+              "type": "boolean",
+              "description": "Whether a target pose is set. false: every request FAILED (no target)."
+            },
+            "position": {
+              "type": "object",
+              "description": "Target position, camera frame, metres; used only when enabled is true.",
+              "properties": {
+                "x": { "type": "number" },
+                "y": { "type": "number" },
+                "z": { "type": "number" }
+              },
+              "required": ["x", "y", "z"],
+              "additionalProperties": false
             }
           },
-          "required": ["prefix"],
+          "required": ["enabled", "position"],
           "additionalProperties": false
         }
       },
-      "required": ["topics", "qos", "processing"],
+      "required": ["topics", "qos", "target"],
       "additionalProperties": false
     }
   },
@@ -80,7 +91,7 @@
     "/**": {
       "type": "object",
       "properties": {
-        "ros__parameters": { "$ref": "#/definitions/ros_node" }
+        "ros__parameters": { "$ref": "#/definitions/pose_compare" }
       },
       "required": ["ros__parameters"],
       "additionalProperties": false

@@ -1,19 +1,30 @@
-//! Example node `ros_node`: subscribes `~/input/data`, publishes
-//! `~/output/data` (std_msgs/String). Each output is the input after the
-//! core's processing (node_core::Prefixer). Topic names, each port's QoS
-//! and the prefix are mandatory parameters: their values come from
-//! config/ros_node.param.yaml (or a later layer), never from code.
+//! Node `pose_compare`: subscribes `~/input/pose`
+//! (vision_interfaces/msg/ObjectPoseArray), publishes `~/output/comparison`
+//! (vision_interfaces/msg/PoseComparisonArray). Each request is compared
+//! with the target pose from parameters (node_ros::convert). Topic names,
+//! each port's QoS and the target are mandatory parameters: their values
+//! come from config/pose_compare.param.yaml (or a later layer), never from
+//! code.
 
 use std::process::ExitCode;
-use std::sync::Arc;
 use std::time::Duration;
 
-use node_core::Prefixer;
+use node_ros::convert::{handle, Outcome};
+use node_ros::pose_compare_core::{CompareConfig, Position};
+use node_ros::qos::PortQos;
 use node_ros::rclrs::*;
-use ros_env::std_msgs::msg::String as StringMsg;
+use node_ros::topics::Topic;
+use ros_env::vision_interfaces::msg::{ObjectPoseArray, PoseComparisonArray};
 
-const NODE_NAME: &str = "ros_node";
-const PREFIX_PARAM: &str = "processing.prefix";
+const NODE_NAME: &str = "pose_compare";
+const INPUT_PORT: &str = "pose";
+const OUTPUT_PORT: &str = "comparison";
+const TARGET_ENABLED_PARAM: &str = "target.enabled";
+const TARGET_POSITION_PARAMS: [&str; 3] = [
+    "target.position.x",
+    "target.position.y",
+    "target.position.z",
+];
 
 fn main() -> ExitCode {
     match run() {
@@ -38,33 +49,19 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 
     // Every handle stays alive until spin returns: rclrs undeclares a
     // parameter when its handle is dropped.
-    let input = node_ros::topics::input(&node, "data")?;
-    let output = node_ros::topics::output(&node, "data")?;
-    let input_qos = node_ros::qos::input(&node, "data")?;
-    let output_qos = node_ros::qos::output(&node, "data")?;
-    let prefix = node
-        .declare_parameter::<Arc<str>>(PREFIX_PARAM)
-        .mandatory()
-        .map_err(|e| format!("parameter '{PREFIX_PARAM}': {e}"))?;
+    let input = node_ros::topics::input(&node, INPUT_PORT)?;
+    let output = node_ros::topics::output(&node, OUTPUT_PORT)?;
+    let input_qos = node_ros::qos::input(&node, INPUT_PORT)?;
+    let output_qos = node_ros::qos::output(&node, OUTPUT_PORT)?;
+    let target = Target::declare(&node)?;
 
-    let core = Prefixer::new(&*prefix.get());
-    let logger = node.logger().clone();
-    let publisher =
-        node.create_publisher::<StringMsg>(output.as_str().qos(output_qos.profile()))?;
-    let _subscription = node.create_subscription(
-        input.as_str().qos(input_qos.profile()),
-        move |msg: StringMsg| {
-            let out = StringMsg {
-                data: core.process(&msg.data),
-            };
-            if let Err(e) = publisher.publish(out) {
-                // A failed message must not stop the node; repeats are throttled.
-                log_error!(
-                    logger.throttle(Duration::from_secs(1)),
-                    "output/data: publish failed: {e}"
-                );
-            }
+    let _endpoints = create_endpoints(
+        &node,
+        Ports {
+            input: (&input, &input_qos),
+            output: (&output, &output_qos),
         },
+        target.config(),
     )?;
 
     // SIGINT / SIGTERM halt the spin, so the ready file is deleted below.
@@ -74,4 +71,91 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     executor.spin(SpinOptions::default()).first_error()?;
     readiness.finish()?;
     Ok(())
+}
+
+/// The target pose parameters (`target.enabled`, `target.position.{x,y,z}`),
+/// read once at start.
+struct Target {
+    enabled: MandatoryParameter<bool>,
+    position: Vec<MandatoryParameter<f64>>,
+}
+
+impl Target {
+    fn declare(node: &Node) -> Result<Self, String> {
+        let enabled = node
+            .declare_parameter::<bool>(TARGET_ENABLED_PARAM)
+            .mandatory()
+            .map_err(|e| format!("parameter '{TARGET_ENABLED_PARAM}': {e}"))?;
+        let position = TARGET_POSITION_PARAMS
+            .iter()
+            .map(|name| {
+                node.declare_parameter::<f64>(*name)
+                    .mandatory()
+                    .map_err(|e| format!("parameter '{name}': {e}"))
+            })
+            .collect::<Result<Vec<_>, _>>()?;
+        Ok(Self { enabled, position })
+    }
+
+    /// No target unless `target.enabled` is true.
+    fn config(&self) -> CompareConfig {
+        let target = self.enabled.get().then(|| Position {
+            x: self.position[0].get(),
+            y: self.position[1].get(),
+            z: self.position[2].get(),
+        });
+        CompareConfig { target }
+    }
+}
+
+/// Topic and QoS of the input and the output port.
+struct Ports<'a> {
+    input: (&'a Topic, &'a PortQos),
+    output: (&'a Topic, &'a PortQos),
+}
+
+/// Keeps the subscription alive (the publisher lives in its callback).
+struct Endpoints {
+    _subscription: Subscription<ObjectPoseArray>,
+}
+
+/// Creates every publisher and subscription of the node, in one place.
+///
+/// Hook: the scheduler integration kit's wiring announcement will set the
+/// topics here (pipeline_scheduler module contract); not implemented yet.
+fn create_endpoints(
+    node: &Node,
+    ports: Ports<'_>,
+    config: CompareConfig,
+) -> Result<Endpoints, RclrsError> {
+    let (output, output_qos) = ports.output;
+    let (input, input_qos) = ports.input;
+    let publisher =
+        node.create_publisher::<PoseComparisonArray>(output.as_str().qos(output_qos.profile()))?;
+    let logger = node.logger().clone();
+    let subscription = node.create_subscription(
+        input.as_str().qos(input_qos.profile()),
+        move |msg: ObjectPoseArray| match handle(&msg, &config) {
+            Outcome::Publish(out) => {
+                if let Err(e) = publisher.publish(out) {
+                    // A failed message must not stop the node; repeats are throttled.
+                    log_error!(
+                        logger.throttle(Duration::from_secs(1)),
+                        "output/comparison: publish failed: {e}"
+                    );
+                }
+            }
+            // Hook: the scheduler integration kit will report this as the
+            // step status FAILED (StepStatus); for now it is only logged.
+            Outcome::Failed { request_id, reason } => {
+                log_warn!(
+                    logger.throttle(Duration::from_secs(1)),
+                    "request {request_id} FAILED: {reason}"
+                );
+            }
+        },
+    )?;
+    Ok(Endpoints {
+        _subscription: subscription,
+    })
 }
