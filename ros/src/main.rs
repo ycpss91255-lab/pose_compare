@@ -20,11 +20,9 @@ const NODE_NAME: &str = "pose_compare";
 const INPUT_PORT: &str = "pose";
 const OUTPUT_PORT: &str = "comparison";
 const TARGET_ENABLED_PARAM: &str = "target.enabled";
-const TARGET_POSITION_PARAMS: [&str; 3] = [
-    "target.position.x",
-    "target.position.y",
-    "target.position.z",
-];
+const TARGET_X_PARAM: &str = "target.position.x";
+const TARGET_Y_PARAM: &str = "target.position.y";
+const TARGET_Z_PARAM: &str = "target.position.z";
 
 fn main() -> ExitCode {
     match run() {
@@ -77,35 +75,41 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
 /// read once at start.
 struct Target {
     enabled: MandatoryParameter<bool>,
-    position: Vec<MandatoryParameter<f64>>,
+    x: MandatoryParameter<f64>,
+    y: MandatoryParameter<f64>,
+    z: MandatoryParameter<f64>,
 }
 
 impl Target {
     fn declare(node: &Node) -> Result<Self, String> {
-        let enabled = node
-            .declare_parameter::<bool>(TARGET_ENABLED_PARAM)
-            .mandatory()
-            .map_err(|e| format!("parameter '{TARGET_ENABLED_PARAM}': {e}"))?;
-        let position = TARGET_POSITION_PARAMS
-            .iter()
-            .map(|name| {
-                node.declare_parameter::<f64>(*name)
-                    .mandatory()
-                    .map_err(|e| format!("parameter '{name}': {e}"))
-            })
-            .collect::<Result<Vec<_>, _>>()?;
-        Ok(Self { enabled, position })
+        Ok(Self {
+            enabled: mandatory(node, TARGET_ENABLED_PARAM)?,
+            x: mandatory(node, TARGET_X_PARAM)?,
+            y: mandatory(node, TARGET_Y_PARAM)?,
+            z: mandatory(node, TARGET_Z_PARAM)?,
+        })
     }
 
     /// No target unless `target.enabled` is true.
     fn config(&self) -> CompareConfig {
         let target = self.enabled.get().then(|| Position {
-            x: self.position[0].get(),
-            y: self.position[1].get(),
-            z: self.position[2].get(),
+            x: self.x.get(),
+            y: self.y.get(),
+            z: self.z.get(),
         });
         CompareConfig { target }
     }
+}
+
+/// Declares the mandatory parameter `name` (no default in code); the error
+/// names the parameter.
+fn mandatory<T: ParameterVariant>(
+    node: &Node,
+    name: &str,
+) -> Result<MandatoryParameter<T>, String> {
+    node.declare_parameter::<T>(name)
+        .mandatory()
+        .map_err(|e| format!("parameter '{name}': {e}"))
 }
 
 /// Topic and QoS of the input and the output port.
