@@ -33,6 +33,16 @@ teardown() {
   node_teardown
 }
 
+# expect_record <request_id> <reason word>: /rosout (recorded since
+# start_rosout) has a WARN-or-worse record from pose_compare whose message
+# contains both.
+expect_record() {
+  wait_for_record "${ROS_WARN}" "$1" "$2" && return 0
+  echo "no WARN/ERROR record from pose_compare with '$1' and '$2'; all pose_compare records:"
+  rosout_records 0
+  return 1
+}
+
 # check <python expression on m>: assert on the RECEIVED message.
 check() {
   local got
@@ -86,15 +96,21 @@ check() {
   expect_no_output "$(poses_msg r-nt-1 a:3:1.5:0.25:2.0)" 3
 }
 
-@test "no target and no poses: no output message, and the node keeps running" {
+@test "no target and no poses: no output message, the node keeps running, and it logs NoTarget for the request" {
+  start_rosout
   start_run --params-file "$(repo_params)"
   expect_no_output "$(poses_msg r-nt-2)" 3
+  # The request really arrived: a WARN-or-worse record with its id and the
+  # NoTarget reason (no target is checked before the empty array).
+  expect_record r-nt-2 target
 }
 
-@test "target set but no poses (NoItems): no output message, and the node keeps running" {
+@test "target set but no poses (NoItems): no output message, the node keeps running, and it logs NoItems for the request" {
+  start_rosout
   # shellcheck disable=SC2046
   start_run --params-file "$(repo_params)" $(target_args 0.5 0.25 1.0)
   expect_no_output "$(poses_msg r-empty-1)" 3
+  expect_record r-empty-1 "no pose"
 }
 
 @test "after a failed request the node still answers the next one" {

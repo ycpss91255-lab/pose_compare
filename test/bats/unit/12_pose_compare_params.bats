@@ -127,7 +127,10 @@ print(" ".join(sorted(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"
     variant "${f}" "${p}"
     schema_check "${f}"
     [ "${status}" -eq 1 ] || { echo "accepted without ${p}"; return 1; }
-    grep -q "${p##*.}" <<<"${output}" || { echo "does not name ${p##*.}"; return 1; }
+    # A missing key is reported at its parent's path:
+    # "<file>: /**.ros__parameters.<parent>: '<key>' is a required property".
+    grep -qF "/**.ros__parameters.${p%.*}: '${p##*.}' is a required property" <<<"${output}" ||
+      { echo "does not report ${p} as a required property at ${p%.*}"; return 1; }
   done
 }
 
@@ -148,7 +151,8 @@ print(" ".join(sorted(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"
     variant "${f}" target.enabled "${v}"
     schema_check "${f}"
     [ "${status}" -eq 1 ] || { echo "accepted target.enabled: ${v}"; return 1; }
-    grep -q enabled <<<"${output}" || return 1
+    grep -qF "/**.ros__parameters.target.enabled: " <<<"${output}" ||
+      { echo "does not name /**.ros__parameters.target.enabled"; return 1; }
   done
 }
 
@@ -160,7 +164,8 @@ print(" ".join(sorted(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"
     variant "${f}" "target.position.${k}" '"0.5"'
     schema_check "${f}"
     [ "${status}" -eq 1 ] || { echo "accepted target.position.${k}: \"0.5\""; return 1; }
-    grep -q "${k}" <<<"${output}" || return 1
+    grep -qF "/**.ros__parameters.target.position.${k}: " <<<"${output}" ||
+      { echo "does not name /**.ros__parameters.target.position.${k}"; return 1; }
   done
 }
 

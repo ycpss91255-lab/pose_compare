@@ -38,11 +38,15 @@ node_setup() {
   NODE_PID=""
   PUB_PID=""
   export ROS_DOMAIN_ID=$(($1 + BATS_TEST_NUMBER))
+  ROSOUT_LOG="${BATS_TEST_TMPDIR}/rosout.yaml"
+  ROSOUT_PID=""
   export ROS_LOCALHOST_ONLY=1
 }
 
 # Call from teardown().
 node_teardown() {
+  # First the /rosout recorder: the `wait` below would wait for it too.
+  stop_rosout
   local pid
   for pid in "${PUB_PID}" "${NODE_PID}"; do
     [[ -n "${pid}" ]] || continue
@@ -271,4 +275,60 @@ expect_no_output() {
     dump_node_log
     return 1
   fi
+}
+
+# rcl_interfaces/msg/Log level of WARN.
+ROS_WARN=30
+
+# start_rosout: record /rosout in the background (unbuffered, so the file
+# is up to date while the recorder runs).
+start_rosout() {
+  PYTHONUNBUFFERED=1 timeout --signal=INT --kill-after=5 120 \
+    ros2 topic echo --no-daemon /rosout rcl_interfaces/msg/Log \
+    >"${ROSOUT_LOG}" 2>&1 3>&- &
+  ROSOUT_PID=$!
+  sleep 2
+}
+
+stop_rosout() {
+  [[ -n "${ROSOUT_PID:-}" ]] || return 0
+  kill -INT -- "-${ROSOUT_PID}" 2>/dev/null || kill -INT "${ROSOUT_PID}" 2>/dev/null || true
+  for _ in 1 2 3 4 5 6 7 8 9 10; do
+    kill -0 "${ROSOUT_PID}" 2>/dev/null || break
+    sleep 0.5
+  done
+  kill -KILL -- "-${ROSOUT_PID}" 2>/dev/null || true
+  ROSOUT_PID=""
+}
+
+# rosout_records <min level> [<string>...]: the recorded /rosout messages
+# from a logger whose name contains pose_compare with level >= <min level>
+# and whose message (msg field only) contains every <string>, one per line
+# as "<level> <name> <msg>".
+rosout_records() {
+  python3 -c '
+import sys, yaml
+min_level, want = int(sys.argv[2]), sys.argv[3:]
+for doc in open(sys.argv[1]).read().split("\n---"):
+    try:
+        m = yaml.safe_load(doc)
+    except yaml.YAMLError:
+        continue  # a record cut short by stopping the recorder
+    if not isinstance(m, dict) or "level" not in m:
+        continue
+    msg = str(m.get("msg"))
+    if ("pose_compare" in str(m.get("name", "")) and int(m["level"]) >= min_level
+            and all(w in msg for w in want)):
+        print(m["level"], m.get("name"), msg)
+' "${ROSOUT_LOG}" "$@"
+}
+
+# wait_for_record <min level> <string>...: poll the recording (~20 s) until
+# rosout_records finds a record.
+wait_for_record() {
+  for _ in $(seq 1 20); do
+    [[ -n "$(rosout_records "$@")" ]] && return 0
+    sleep 1
+  done
+  return 1
 }
