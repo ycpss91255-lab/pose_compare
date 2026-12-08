@@ -154,7 +154,7 @@ fn create_endpoints(
             Outcome::Failed { request_id, reason } => {
                 log_warn!(
                     logger.throttle(Duration::from_secs(1)),
-                    "request {request_id} FAILED: {reason}"
+                    "input/{INPUT_PORT}: request {request_id} FAILED: {reason}"
                 );
             }
         },
