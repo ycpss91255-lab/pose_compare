@@ -10,7 +10,7 @@
 # copy (${RS_WS}/node_src). That copy also gets files planted under config/
 # that are not top-level *.param.yaml (a base component directory
 # config/shell/ and a stray top-level file): only the top-level
-# *.param.yaml files may end up in share/node_ros/config/ (07 checks this).
+# *.param.yaml files may end up in share/pose_compare_ros/config/ (07 checks this).
 #
 # Each node test runs on its own ROS_DOMAIN_ID (localhost only), under a
 # timeout; node_teardown stops the node (and the launch process).
@@ -64,7 +64,7 @@ node_teardown() {
   ros2 daemon stop >/dev/null 2>&1 || true
 }
 
-# colcon build the build copy once per container run (node_ros and what it
+# colcon build the build copy once per container run (pose_compare_ros and what it
 # depends on); records exit status and log.
 rs_node_build_once() {
   local ws="${NODE_WS}"
@@ -82,7 +82,7 @@ rs_node_build_once() {
       cd "${ws}" &&
         COLCON_LOG_PATH="${ws}/log" colcon build \
           --base-paths "${src}" \
-          --packages-up-to node_ros \
+          --packages-up-to pose_compare_ros \
           --build-base "${ws}/build" \
           --install-base "${ws}/install" \
           --event-handlers console_direct+
@@ -91,19 +91,19 @@ rs_node_build_once() {
   fi
 }
 
-# Fail the test (with the build log) unless colcon built node_ros.
+# Fail the test (with the build log) unless colcon built pose_compare_ros.
 require_build() {
   if [[ "$(cat "${NODE_WS}/build.status")" != "0" ]]; then
-    echo "colcon build of node_ros failed:"
+    echo "colcon build of pose_compare_ros failed:"
     tail -n 60 "${NODE_WS}/build.log"
     return 1
   fi
   [[ -f "${NODE_WS}/install/setup.bash" ]] || { echo "no install/setup.bash"; return 1; }
 }
 
-# share/node_ros of the colcon install.
+# share/pose_compare_ros of the colcon install.
 share_dir() {
-  ros2 pkg prefix --share node_ros 2>/dev/null
+  ros2 pkg prefix --share pose_compare_ros 2>/dev/null
 }
 
 # Installed repo param file (fails if missing).
@@ -140,7 +140,7 @@ start_launch() {
 <launch>
   <group>
     <push-ros-namespace namespace="t"/>
-    <include file="\$(find-pkg-share node_ros)/launch/pose_compare.launch.xml">
+    <include file="\$(find-pkg-share pose_compare_ros)/launch/pose_compare.launch.xml">
 ${args}    </include>
   </group>
 </launch>
@@ -148,10 +148,10 @@ XML
   start_node ros2 launch "${wrapper}"
 }
 
-# start_run <ros args...>: `ros2 run node_ros pose_compare` in namespace /t.
+# start_run <ros args...>: `ros2 run pose_compare_ros pose_compare` in namespace /t.
 start_run() {
   require_build || return 1
-  start_node ros2 run node_ros "${NODE_EXEC}" --ros-args -r __ns:=/t "$@"
+  start_node ros2 run pose_compare_ros "${NODE_EXEC}" --ros-args -r __ns:=/t "$@"
 }
 
 # Topics listed under "<section>:" of `ros2 node info`, minus the ones

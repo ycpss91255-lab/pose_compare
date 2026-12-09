@@ -99,7 +99,7 @@ need_in '從核心到 ROS' \
 	'pose_compare_core' \
 	'compare' \
 	'ros/' \
-	'node_ros' \
+	'pose_compare_ros' \
 	'compare_array' \
 	'NoTarget' \
 	'NoItems'
@@ -107,8 +107,8 @@ need_in '從核心到 ROS' \
 # --- 6. development and running ------------------------------------------------------------
 need_in '開發' 'just build' 'just test' 'just lint' 'Docker'
 need_in '執行' \
-	'ros2 launch node_ros pose_compare.launch.xml' \
-	'ros2 run node_ros pose_compare' \
+	'ros2 launch pose_compare_ros pose_compare.launch.xml' \
+	'ros2 run pose_compare_ros pose_compare' \
 	'node_ready'
 
 # --- 7. link to the node spec -----------------------------------------------------------

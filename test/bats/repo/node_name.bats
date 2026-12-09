@@ -1,7 +1,7 @@
 #!/usr/bin/env bats
 # pose_compare#2: the repo and node names follow the template's
 # "從範本建立 node repo" steps 2 and 3. Repo (image) name and node name
-# are both pose_compare; the ROS package stays node_ros. Test-tools image
+# are both pose_compare; the ROS package is pose_compare_ros. Test-tools image
 # (yq), repo mounted read-only. The installed result is checked in
 # test/bats/unit/06_pose_compare_node.bats.
 
@@ -84,5 +84,5 @@ setup() {
   echo "exec: [${execs}] name: [${names}]"
   [ "${execs}" = "${NODE}" ]
   [ "${names}" = "${NODE}" ]
-  grep -qF "\$(find-pkg-share node_ros)/config/${NODE}.param.yaml" "${f}"
+  grep -qF "\$(find-pkg-share pose_compare_ros)/config/${NODE}.param.yaml" "${f}"
 }
