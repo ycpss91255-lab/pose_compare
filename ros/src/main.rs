@@ -1,7 +1,7 @@
 //! Node `pose_compare`: subscribes `~/input/pose`
 //! (vision_interfaces/msg/ObjectPoseArray), publishes `~/output/comparison`
 //! (vision_interfaces/msg/PoseComparisonArray). Each request is compared
-//! with the target pose from parameters (node_ros::convert). Topic names,
+//! with the target pose from parameters (pose_compare_ros::convert). Topic names,
 //! each port's QoS and the target are mandatory parameters: their values
 //! come from config/pose_compare.param.yaml (or a later layer), never from
 //! code.
@@ -9,11 +9,11 @@
 use std::process::ExitCode;
 use std::time::Duration;
 
-use node_ros::convert::{handle, Outcome};
-use node_ros::pose_compare_core::{CompareConfig, Position};
-use node_ros::qos::PortQos;
-use node_ros::rclrs::*;
-use node_ros::topics::Topic;
+use pose_compare_ros::convert::{handle, Outcome};
+use pose_compare_ros::pose_compare_core::{CompareConfig, Position};
+use pose_compare_ros::qos::PortQos;
+use pose_compare_ros::rclrs::*;
+use pose_compare_ros::topics::Topic;
 use ros_env::vision_interfaces::msg::{ObjectPoseArray, PoseComparisonArray};
 
 const NODE_NAME: &str = "pose_compare";
@@ -38,19 +38,20 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let context = Context::default_from_env()?;
     let mut executor = context.create_basic_executor();
     // `-p` beats both param files (repo < deployment < -p).
-    let node = executor
-        .create_node(NODE_NAME.arguments(node_ros::params::cli_param_args(std::env::args())))?;
+    let node = executor.create_node(
+        NODE_NAME.arguments(pose_compare_ros::params::cli_param_args(std::env::args())),
+    )?;
     // The core's `log` records go to this node's ROS logger (rosout).
-    node_ros::logging::install(&node)?;
+    pose_compare_ros::logging::install(&node)?;
     // An old ready file goes now; a new one only once initialisation is done.
-    let mut readiness = node_ros::ready::Readiness::begin(&node)?;
+    let mut readiness = pose_compare_ros::ready::Readiness::begin(&node)?;
 
     // Every handle stays alive until spin returns: rclrs undeclares a
     // parameter when its handle is dropped.
-    let input = node_ros::topics::input(&node, INPUT_PORT)?;
-    let output = node_ros::topics::output(&node, OUTPUT_PORT)?;
-    let input_qos = node_ros::qos::input(&node, INPUT_PORT)?;
-    let output_qos = node_ros::qos::output(&node, OUTPUT_PORT)?;
+    let input = pose_compare_ros::topics::input(&node, INPUT_PORT)?;
+    let output = pose_compare_ros::topics::output(&node, OUTPUT_PORT)?;
+    let input_qos = pose_compare_ros::qos::input(&node, INPUT_PORT)?;
+    let output_qos = pose_compare_ros::qos::output(&node, OUTPUT_PORT)?;
     let target = Target::declare(&node)?;
 
     let _endpoints = create_endpoints(
@@ -63,7 +64,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     )?;
 
     // SIGINT / SIGTERM halt the spin, so the ready file is deleted below.
-    node_ros::shutdown::halt_on_signals(executor.commands().clone())?;
+    pose_compare_ros::shutdown::halt_on_signals(executor.commands().clone())?;
     readiness.ready()?;
 
     executor.spin(SpinOptions::default()).first_error()?;
