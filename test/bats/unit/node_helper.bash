@@ -374,17 +374,19 @@ print(eval(sys.argv[1]))
 
 # expect_no_output <msg> <seconds>: as the scheduler, send a StepCommand
 # ONCE for the message's request_id and publish <msg>; wait for the
-# request's DONE / FAILED, listen <seconds> more and fail if anything
-# arrived on the output or the node exited.
+# request's DONE / FAILED, listen <seconds> more and fail if an output for
+# this request arrived or the node exited. (OUTPUT_FILE collects every probe
+# run of the test, so only this request's outputs count.)
 expect_no_output() {
-  local msg="$1" secs="$2" rid
+  local msg="$1" secs="$2" rid got
   rid="$(request_id_of "${msg}")"
   wait_for_endpoints || return 1
   run_probe "$(plan '{"wait_match": 30}' "$(act_command "${rid}" "${MODE_ONCE}")" \
     "$(act_publish "${msg}")" "$(act_until_end "${rid}")" "{\"spin\": ${secs}}")" || return 1
-  if [[ "$(output_count)" -ne 0 ]]; then
-    echo "unexpected message on ${OUT_TOPIC}:"
-    cat "${OUTPUT_FILE}"
+  got="$(outputs_of "${rid}")"
+  if [[ -n "${got}" ]]; then
+    echo "unexpected message on ${OUT_TOPIC} for ${rid}:"
+    echo "${got}"
     return 1
   fi
   if ! kill -0 "${NODE_PID}" 2>/dev/null; then

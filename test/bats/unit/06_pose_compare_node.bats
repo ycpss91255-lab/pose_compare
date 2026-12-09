@@ -159,15 +159,21 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
 }
 
 # drop_param <in> <out> <dotted.name>: copy of the param file without it.
+# A parent map left empty is removed too (rcl rejects an empty map while
+# parsing the file, before the node could name the missing parameter).
 drop_param() {
   python3 -c '
 import sys, yaml
 d = yaml.safe_load(open(sys.argv[1]))
-node = d["/**"]["ros__parameters"]
 *path, last = sys.argv[3].split(".")
+chain = [d["/**"]["ros__parameters"]]
 for k in path:
-    node = node[k]
-del node[last]
+    chain.append(chain[-1][k])
+del chain[-1][last]
+for parent, k in reversed(list(zip(chain, path))):
+    if parent[k]:
+        break
+    del parent[k]
 yaml.safe_dump(d, open(sys.argv[2], "w"))
 ' "$@"
 }
