@@ -4,7 +4,10 @@
 #   input  ~/input/pose        vision_interfaces/msg/ObjectPoseArray
 #   output ~/output/comparison vision_interfaces/msg/PoseComparisonArray
 #
-# One output message per input message (one request). The header is copied
+# Requests are sent as the scheduler would (no standalone mode): a
+# StepCommand ONCE, then the input of the same request_id (node_helper.bash;
+# the scheduler behaviour itself: 13_scheduler_step.bats).
+# One output message per request. The header is copied
 # unchanged; each pose gives one comparison, in input order, with its
 # prompt_name and instance_id copied and dx/dy/dz = measured position -
 # target, distance = Euclidean norm (camera frame, metres; one target for
@@ -25,7 +28,7 @@ setup() {
   load test_helper
   load node_helper
   # ROS_DOMAIN_ID 191-198: Fast DDS allows at most 232, and the other
-  # node specs use 101-109, 141-150, 171-186, 201-203 and 211-221.
+  # node specs use 101-109, 111-140, 141-152, 171-186, 201-204 and 211-221.
   node_setup 190
 }
 

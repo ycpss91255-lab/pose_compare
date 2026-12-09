@@ -3,8 +3,8 @@
 # this suite in the devel-test image. Offline (CARGO_NET_OFFLINE, crates
 # pre-fetched in the image), on the writable staged copy of the repo.
 #
-# Besides exit 0, the node_ros library's unit tests must actually have run:
-# a passing `cargo test` that ran 0 tests of node_ros would hide them.
+# Besides exit 0, the pose_compare_ros library's unit tests must actually have run:
+# a passing `cargo test` that ran 0 tests of pose_compare_ros would hide them.
 
 setup_file() {
   load test_helper
@@ -27,17 +27,17 @@ setup() {
   [ "${rc}" -eq 0 ] || { tail -n 80 "${LOG}"; false; }
 }
 
-@test "cargo test ran node_ros library unit tests (more than 0 passed)" {
-  # The "test result" line that follows the node_ros lib test binary
-  # (Running unittests src/lib.rs (.../deps/node_ros-<hash>)).
+@test "cargo test ran pose_compare_ros library unit tests (more than 0 passed)" {
+  # The "test result" line that follows the pose_compare_ros lib test binary
+  # (Running unittests src/lib.rs (.../deps/pose_compare_ros-<hash>)).
   local passed
   passed="$(awk '
-    /^ *Running / { cur = ($0 ~ /unittests src\/lib\.rs/ && $0 ~ /\/node_ros-[0-9a-f]+\)/) }
+    /^ *Running / { cur = ($0 ~ /unittests src\/lib\.rs/ && $0 ~ /\/pose_compare_ros-[0-9a-f]+\)/) }
     cur && /^test result:/ {
       for (i = 1; i <= NF; i++) if ($(i + 1) == "passed;") { print $i; exit }
     }
   ' "${LOG}")"
-  echo "node_ros lib tests passed: [${passed}]"
-  [ -n "${passed}" ] || { echo "no node_ros lib test result in the log:"; grep -E '^ *Running |^test result:' "${LOG}"; false; }
+  echo "pose_compare_ros lib tests passed: [${passed}]"
+  [ -n "${passed}" ] || { echo "no pose_compare_ros lib test result in the log:"; grep -E '^ *Running |^test result:' "${LOG}"; false; }
   [ "${passed}" -gt 0 ]
 }

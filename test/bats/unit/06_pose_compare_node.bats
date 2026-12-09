@@ -3,15 +3,15 @@
 #
 # Structure under test:
 #   - node `pose_compare`: the bin target of the ros crate (ros/src/main.rs,
-#     Cargo package node_ros). It subscribes ~/input/pose
+#     Cargo package pose_compare_ros). It subscribes ~/input/pose
 #     (vision_interfaces/msg/ObjectPoseArray) and publishes
 #     ~/output/comparison (vision_interfaces/msg/PoseComparisonArray).
 #     Message behaviour: 11_pose_compare_io.bats.
-#   - ROS package node_ros: ros/package.xml, built with colcon
-#     (colcon-ros-cargo), runnable as `ros2 run node_ros pose_compare`.
+#   - ROS package pose_compare_ros: ros/package.xml, built with colcon
+#     (colcon-ros-cargo), runnable as `ros2 run pose_compare_ros pose_compare`.
 #   - config/pose_compare.param.yaml, schema/pose_compare.schema.json and
 #     launch/pose_compare.launch.xml live at the repo root and are installed to
-#     share/node_ros/{config,schema,launch}/ (how is up to the
+#     share/pose_compare_ros/{config,schema,launch}/ (how is up to the
 #     implementation; only the result is checked).
 #
 # Build, node start/stop and topic helpers: node_helper.bash (the repo is
@@ -36,12 +36,12 @@ teardown() {
 
 # --- build and install -------------------------------------------------------
 
-@test "colcon builds the repo: ROS package node_ros with executable pose_compare" {
+@test "colcon builds the repo: ROS package pose_compare_ros with executable pose_compare" {
   require_build
-  run ros2 pkg executables node_ros
+  run ros2 pkg executables pose_compare_ros
   echo "${output}"
   [ "${status}" -eq 0 ]
-  grep -qx 'node_ros pose_compare' <<<"${output}"
+  grep -qx 'pose_compare_ros pose_compare' <<<"${output}"
 }
 
 @test "pose_compare is the bin target of the ros crate (ros/src/main.rs)" {
@@ -52,7 +52,7 @@ import json, os, sys
 meta = json.load(sys.stdin)
 want = os.path.realpath(os.path.join(sys.argv[1], "ros", "src", "main.rs"))
 for p in meta["packages"]:
-    if p["name"] != "node_ros":
+    if p["name"] != "pose_compare_ros":
         continue
     for t in p["targets"]:
         if t["name"] == "pose_compare" and "bin" in t["kind"]:
@@ -60,13 +60,13 @@ for p in meta["packages"]:
             if got != want:
                 sys.exit("pose_compare bin src_path %s, want %s" % (got, want))
             sys.exit(0)
-    sys.exit("node_ros has no bin target pose_compare: %s"
+    sys.exit("pose_compare_ros has no bin target pose_compare: %s"
              % [(t["name"], t["kind"]) for t in p["targets"]])
-sys.exit("no package node_ros")
+sys.exit("no package pose_compare_ros")
 ' "$(rs_stage_src)" <<<"${meta}"
 }
 
-@test "config, schema and launch files are installed to share/node_ros" {
+@test "config, schema and launch files are installed to share/pose_compare_ros" {
   require_build
   local share f
   share="$(share_dir)"
@@ -122,7 +122,7 @@ def walk(d, pre):
 for n in walk(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"], ""):
     print(n)
 ' "${params}")"
-  run timeout --signal=INT --kill-after=5 30 ros2 run node_ros "${NODE_EXEC}" --ros-args -r __ns:=/t
+  run timeout --signal=INT --kill-after=5 30 ros2 run pose_compare_ros "${NODE_EXEC}" --ros-args -r __ns:=/t
   echo "exit=${status}"
   echo "${output}"
   [ "${status}" -ne 0 ]
@@ -148,7 +148,7 @@ for k in path:
 del node[last]
 yaml.safe_dump(d, open(sys.argv[2], "w"))
 ' "${params}" "${partial}" "${p}"
-    run timeout --signal=INT --kill-after=5 30 ros2 run node_ros "${NODE_EXEC}" \
+    run timeout --signal=INT --kill-after=5 30 ros2 run pose_compare_ros "${NODE_EXEC}" \
       --ros-args -r __ns:=/t --params-file "${partial}"
     echo "without ${p}: exit=${status}"
     echo "${output}"
@@ -156,6 +156,57 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
     [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node did not exit by itself (timeout: exit ${status})"; return 1; }
     grep -qF "${p}" <<<"${output}" || { echo "log does not name ${p}"; return 1; }
   done
+}
+
+# drop_param <in> <out> <dotted.name>: copy of the param file without it.
+drop_param() {
+  python3 -c '
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1]))
+node = d["/**"]["ros__parameters"]
+*path, last = sys.argv[3].split(".")
+for k in path:
+    node = node[k]
+del node[last]
+yaml.safe_dump(d, open(sys.argv[2], "w"))
+' "$@"
+}
+
+# expect_start_failure <what> <name> <ros args...>: the node exits by
+# itself, non-zero, and its output names <name>.
+expect_start_failure() {
+  local what="$1" name="$2"
+  shift 2
+  run timeout --signal=INT --kill-after=5 30 ros2 run pose_compare_ros "${NODE_EXEC}" \
+    --ros-args -r __ns:=/t "$@"
+  echo "${what}: exit=${status}"
+  echo "${output}"
+  [ "${status}" -ne 0 ] || return 1
+  [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node did not exit by itself (timeout: exit ${status})"; return 1; }
+  grep -qF "${name}" <<<"${output}" || { echo "output does not name ${name}"; return 1; }
+}
+
+@test "ros2 run with a param file lacking a scheduler.* parameter: fails naming it (contract 5.1)" {
+  require_build
+  local params p partial
+  params="$(repo_params)"
+  for p in scheduler.step scheduler.node scheduler.wiring.enabled scheduler.input_buffer; do
+    partial="${BATS_TEST_TMPDIR}/no_${p}.param.yaml"
+    drop_param "${params}" "${partial}" "${p}" || { echo "repo param file has no ${p}"; return 1; }
+    expect_start_failure "without ${p}" "${p}" --params-file "${partial}" || return 1
+  done
+}
+
+@test "ros2 run with scheduler.node not absolute or scheduler.input_buffer 0: fails naming it (contract 1.5 / 5.1)" {
+  require_build
+  local params
+  params="$(repo_params)"
+  expect_start_failure "scheduler.node relative" scheduler.node \
+    --params-file "${params}" -p scheduler.node:=pipeline_scheduler
+  expect_start_failure "scheduler.node trailing /" scheduler.node \
+    --params-file "${params}" -p scheduler.node:=/vision/pipeline_scheduler/
+  expect_start_failure "scheduler.input_buffer 0" scheduler.input_buffer \
+    --params-file "${params}" -p scheduler.input_buffer:=0
 }
 
 # --- repo param file vs schema (gate) -----------------------------------------

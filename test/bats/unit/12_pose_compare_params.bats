@@ -9,6 +9,15 @@
 #   target.enabled:            false   -- no target: every request FAILED
 #   target.position.{x,y,z}:   numbers (metres, camera frame); used only
 #                              when target.enabled is true
+#   scheduler.step:            non-empty string: the step this node is
+#                              (pipeline_scheduler v0.1.1 contract 1.2, 4, 5)
+#   scheduler.node:            the scheduler node's full name: starts with /,
+#                              does not end with / (contract 1.5)
+#   scheduler.wiring.enabled:  bool: accept the Wiring announcement (4, 8.)
+#   scheduler.input_buffer:    integer > 0: request ids kept per paired
+#                              input port (5.1)
+# The four scheduler.* must be set in the param file (no default in code,
+# contract 5.1); deployments set scheduler.step / scheduler.node.
 #
 # The schema requires every parameter and rejects unknown ones. QoS value
 # rules are checked in 07_param_layers_qos.bats. In this suite because
@@ -100,7 +109,7 @@ sys.exit(0 if q == want else "got %r" % (q,))
   done
 }
 
-@test "repo param file has no parameters besides topics, qos and target" {
+@test "repo param file has no parameters besides topics, qos, target and scheduler" {
   require_files
   local keys
   keys="$(python3 -c '
@@ -108,7 +117,7 @@ import sys, yaml
 print(" ".join(sorted(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"])))
 ' "${REPO_CONFIG}")"
   echo "top-level parameter groups: [${keys}]"
-  [ "${keys}" = "qos target topics" ]
+  [ "${keys}" = "qos scheduler target topics" ]
 }
 
 # --- schema ---------------------------------------------------------------------------
@@ -199,5 +208,134 @@ print(" ".join(sorted(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"
     variant "${f}" "${p}"
     schema_check "${f}"
     [ "${status}" -eq 1 ] || { echo "accepted without ${p}"; return 1; }
+  done
+}
+
+# --- scheduler.* (pipeline_scheduler v0.1.1 contract 1.5, 4, 5) -------------------
+
+@test "repo param file sets exactly scheduler.step, .node, .wiring.enabled, .input_buffer" {
+  require_files
+  run python3 -c '
+import sys, yaml
+s = yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"]["scheduler"]
+print(s)
+assert sorted(s) == ["input_buffer", "node", "step", "wiring"], sorted(s)
+assert sorted(s["wiring"]) == ["enabled"], s["wiring"]
+' "${REPO_CONFIG}"
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+}
+
+@test "repo param file: scheduler.step is a non-empty string, scheduler.node an absolute node name" {
+  require_files
+  local step node
+  step="$(param_get scheduler.step)"
+  node="$(param_get scheduler.node)"
+  echo "scheduler.step=${step} scheduler.node=${node}"
+  [[ "${step}" =~ ^\"[^\"]+\"$ ]]
+  [[ "${node}" =~ ^\"/.*[^/]\"$ ]]
+}
+
+@test "repo param file: scheduler.wiring.enabled is a bool, scheduler.input_buffer an integer > 0" {
+  require_files
+  local en buf
+  en="$(param_get scheduler.wiring.enabled)"
+  buf="$(param_get scheduler.input_buffer)"
+  echo "scheduler.wiring.enabled=${en} scheduler.input_buffer=${buf}"
+  [[ "${en}" == true || "${en}" == false ]]
+  [[ "${buf}" =~ ^[1-9][0-9]*$ ]]
+}
+
+@test "schema requires every scheduler.* parameter" {
+  require_files
+  local p f
+  for p in scheduler.step scheduler.node scheduler.wiring.enabled scheduler.input_buffer; do
+    f="${BATS_TEST_TMPDIR}/no_${p}.param.yaml"
+    variant "${f}" "${p}" || return 1
+    schema_check "${f}"
+    [ "${status}" -eq 1 ] || { echo "accepted without ${p}"; return 1; }
+    grep -qF "/**.ros__parameters.${p%.*}: '${p##*.}' is a required property" <<<"${output}" ||
+      { echo "does not report ${p} as a required property at ${p%.*}"; return 1; }
+  done
+}
+
+@test "schema accepts other valid scheduler values" {
+  require_files
+  local pv f n=0
+  for pv in 'scheduler.step "seg_a"' 'scheduler.node "/vision/pipeline_scheduler"' \
+    'scheduler.node "/pipeline_scheduler"' 'scheduler.wiring.enabled true' \
+    'scheduler.wiring.enabled false' 'scheduler.input_buffer 1' 'scheduler.input_buffer 64'; do
+    n=$((n + 1))
+    f="${BATS_TEST_TMPDIR}/ok_${n}.param.yaml"
+    variant "${f}" "${pv%% *}" "${pv#* }"
+    schema_check "${f}"
+    [ "${status}" -eq 0 ] || { echo "rejected ${pv}"; return 1; }
+  done
+}
+
+@test "schema rejects an empty or non-string scheduler.step" {
+  require_files
+  local v f n=0
+  for v in '""' 3; do
+    n=$((n + 1))
+    f="${BATS_TEST_TMPDIR}/step_${n}.param.yaml"
+    variant "${f}" scheduler.step "${v}"
+    schema_check "${f}"
+    [ "${status}" -eq 1 ] || { echo "accepted scheduler.step: ${v}"; return 1; }
+    grep -qF "/**.ros__parameters.scheduler.step: " <<<"${output}" ||
+      { echo "does not name /**.ros__parameters.scheduler.step"; return 1; }
+  done
+}
+
+@test "schema rejects a scheduler.node that is not an absolute node name" {
+  require_files
+  local v f n=0
+  for v in '""' pipeline_scheduler '"/"' '"/vision/pipeline_scheduler/"' 3; do
+    n=$((n + 1))
+    f="${BATS_TEST_TMPDIR}/node_${n}.param.yaml"
+    variant "${f}" scheduler.node "${v}"
+    schema_check "${f}"
+    [ "${status}" -eq 1 ] || { echo "accepted scheduler.node: ${v}"; return 1; }
+    grep -qF "/**.ros__parameters.scheduler.node: " <<<"${output}" ||
+      { echo "does not name /**.ros__parameters.scheduler.node"; return 1; }
+  done
+}
+
+@test "schema rejects a non-bool scheduler.wiring.enabled" {
+  require_files
+  local v f n=0
+  for v in '"true"' 1; do
+    n=$((n + 1))
+    f="${BATS_TEST_TMPDIR}/wiring_${n}.param.yaml"
+    variant "${f}" scheduler.wiring.enabled "${v}"
+    schema_check "${f}"
+    [ "${status}" -eq 1 ] || { echo "accepted scheduler.wiring.enabled: ${v}"; return 1; }
+    grep -qF "/**.ros__parameters.scheduler.wiring.enabled: " <<<"${output}" ||
+      { echo "does not name /**.ros__parameters.scheduler.wiring.enabled"; return 1; }
+  done
+}
+
+@test "schema rejects scheduler.input_buffer 0, -1, 2.5 and a string" {
+  require_files
+  local v f n=0
+  for v in 0 -1 2.5 '"8"'; do
+    n=$((n + 1))
+    f="${BATS_TEST_TMPDIR}/buf_${n}.param.yaml"
+    variant "${f}" scheduler.input_buffer "${v}"
+    schema_check "${f}"
+    [ "${status}" -eq 1 ] || { echo "accepted scheduler.input_buffer: ${v}"; return 1; }
+    grep -qF "/**.ros__parameters.scheduler.input_buffer: " <<<"${output}" ||
+      { echo "does not name /**.ros__parameters.scheduler.input_buffer"; return 1; }
+  done
+}
+
+@test "schema rejects unknown keys under scheduler and scheduler.wiring" {
+  require_files
+  local p f
+  for p in scheduler.bogus scheduler.wiring.bogus; do
+    f="${BATS_TEST_TMPDIR}/extra_${p}.param.yaml"
+    variant "${f}" "${p}" 1
+    schema_check "${f}"
+    [ "${status}" -eq 1 ] || { echo "accepted ${p}"; return 1; }
   done
 }
