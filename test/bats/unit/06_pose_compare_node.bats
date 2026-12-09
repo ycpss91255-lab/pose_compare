@@ -158,6 +158,58 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
   done
 }
 
+drop_param() {
+  python3 -c '
+import sys, yaml
+d = yaml.safe_load(open(sys.argv[1]))
+*path, last = sys.argv[3].split(".")
+chain = [d["/**"]["ros__parameters"]]
+for k in path:
+    chain.append(chain[-1][k])
+del chain[-1][last]
+for parent, k in reversed(list(zip(chain, path))):
+    if parent[k]:
+        break
+    del parent[k]
+yaml.safe_dump(d, open(sys.argv[2], "w"))
+' "$@"
+}
+
+expect_start_failure() {
+  local what="$1" name="$2"
+  shift 2
+  run timeout --signal=INT --kill-after=5 30 ros2 run pose_compare_ros "${NODE_EXEC}" \
+    --ros-args -r __ns:=/t "$@"
+  echo "${what}: exit=${status}"
+  echo "${output}"
+  [ "${status}" -ne 0 ] || return 1
+  [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node did not exit by itself (timeout: exit ${status})"; return 1; }
+  grep -qF "${name}" <<<"${output}" || { echo "output does not name ${name}"; return 1; }
+}
+
+@test "ros2 run with a param file lacking a scheduler.* parameter: fails naming it (contract 5.1)" {
+  require_build
+  local params p partial
+  params="$(repo_params)"
+  for p in scheduler.step scheduler.node scheduler.wiring.enabled scheduler.input_buffer; do
+    partial="${BATS_TEST_TMPDIR}/no_${p}.param.yaml"
+    drop_param "${params}" "${partial}" "${p}" || { echo "repo param file has no ${p}"; return 1; }
+    expect_start_failure "without ${p}" "${p}" --params-file "${partial}" || return 1
+  done
+}
+
+@test "ros2 run with scheduler.node not absolute or scheduler.input_buffer 0: fails naming it (contract 1.5 / 5.1)" {
+  require_build
+  local params
+  params="$(repo_params)"
+  expect_start_failure "scheduler.node relative" scheduler.node \
+    --params-file "${params}" -p scheduler.node:=pipeline_scheduler
+  expect_start_failure "scheduler.node trailing /" scheduler.node \
+    --params-file "${params}" -p scheduler.node:=/vision/pipeline_scheduler/
+  expect_start_failure "scheduler.input_buffer 0" scheduler.input_buffer \
+    --params-file "${params}" -p scheduler.input_buffer:=0
+}
+
 # --- repo param file vs schema (gate) -----------------------------------------
 # In this suite, not test/bats/repo: param_schema.sh needs PyYAML and
 # jsonschema, which the devel-test image has and the test-tools image lacks.

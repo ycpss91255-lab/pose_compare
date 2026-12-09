@@ -33,11 +33,17 @@ teardown() {
   node_teardown
 }
 
-# send_requests <n> <request_id>: publish <n> ObjectPoseArrays at 10 Hz on
-# the input, once the node's subscription is matched (so none is lost).
 send_requests() {
-  timeout --signal=INT --kill-after=5 30 ros2 topic pub -w 1 -t "$1" -r 10 \
-    "${IN_TOPIC}" "${IN_TYPE}" "$(poses_msg "$2" obj:1:0.1:0.2:0.3)" >/dev/null 2>&1 3>&-
+  local acts=('{"wait_match": 30}') i
+  acts+=("$(act_publish "$(poses_msg "$2-1" obj:1:0.1:0.2:0.3)")")
+  for i in $(seq 2 "$1"); do
+    acts+=("$(act_publish "$(poses_msg "$2-${i}" obj:1:0.1:0.2:0.3)" | sed 's/}$/, "settle": 0.02}/')")
+  done
+  for i in $(seq 1 "$1"); do
+    acts+=("$(act_command "$2-${i}" "${MODE_ONCE}" | sed 's/}$/, "settle": 0.02}/')")
+  done
+  acts+=("$(act_until_end "$2-$1")")
+  run_probe "$(plan "${acts[@]}")"
 }
 
 # Number of WARN-or-worse records from pose_compare containing FAIL_WORD.
@@ -110,7 +116,7 @@ wait_for_fail() {
   sleep 2
   local n
   n="$(fail_count)"
-  echo "after 5 failing requests in ~0.5 s: ${n} failure record(s)"
+  echo "after 5 failing requests in ~0.2 s: ${n} failure record(s)"
   [ "${n}" -eq 1 ] || { rosout_records "${ROS_WARN}"; false; }
   # More than a second after the first record.
   send_requests 1 r-later
