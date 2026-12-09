@@ -58,7 +58,7 @@ dep_spec() {
 }
 
 @test "Cargo.lock has pipeline_scheduler_step from the tag v0.1.1 (commit of the tag)" {
-  run yq -p toml -r '.package[] | select(.name == "pipeline_scheduler_step") | .source' "${LOCK}"
+  run yq -p toml -oy '.package[] | select(.name == "pipeline_scheduler_step") | .source' "${LOCK}"
   echo "source=[${output}]"
   [[ "${output}" =~ ^git\+https://github\.com/ycpss91255-lab/pipeline_scheduler(\.git)?\?tag=v0\.1\.1#${V011_COMMIT}$ ]]
 }
