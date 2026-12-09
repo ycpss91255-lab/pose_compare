@@ -14,8 +14,8 @@
 //! The outer node publishes on `Ok` and, on `Err`, sends nothing and logs
 //! the error's text (it names the reason).
 
-use pose_compare_ros::convert::{compare_array, RequestError};
 use pose_compare_core::{compare, CompareConfig, Position};
+use pose_compare_ros::convert::{compare_array, RequestError};
 use ros_env::builtin_interfaces::msg::Time;
 use ros_env::geometry_msgs::msg::{Point, Pose, Quaternion, Vector3};
 use ros_env::vision_interfaces::msg::{ObjectPose, ObjectPoseArray, RequestHeader};
