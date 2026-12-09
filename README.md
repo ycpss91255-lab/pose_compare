@@ -58,7 +58,7 @@ port 宣告在 `module.toml`（排程器的模組契約）：輸入 `pose`、輸
 - `core/`：純 Rust 核心 crate `pose_compare_core`，不依賴 ROS，單元測試不需要 ROS。`compare(&Position, &CompareConfig) -> Result<PoseComparison, CompareError>`；沒有目標時回傳 `CompareError::NoTarget`。
 - `ros/`：ROS 外層（crate 與 ROS 套件 `pose_compare_ros`，ament_cargo）。
   - `pose_compare_ros::convert::compare_array(&ObjectPoseArray, &CompareConfig) -> Result<PoseComparisonArray, RequestError>`：把一個請求逐一交給 `compare`，失敗原因是 `RequestError::NoTarget` 或 `RequestError::NoItems`。
-  - `pose_compare_ros::convert::handle`：subscription 唯一呼叫的函式，回傳 `Outcome::Publish` 或 `Outcome::Failed`。
+  - `pose_compare_ros::convert::handle`：處理一個請求（ONCE 的指令與 CONTINUOUS 的每則輸入都經過它），回傳 `Outcome::Publish` 或 `Outcome::Failed`。
   - `pose_compare_ros::step::step_outcome`：把 `Outcome` 對應成 ONCE 的結束方式 `StepOutcome::Done`（發布後 DONE）或 `StepOutcome::Failed`（FAILED，原因含 `input/pose`）。
   - `src/main.rs`：node `pose_compare`，讀參數、經排程器整合套件建立 port、處理指令、記錄失敗。
   - `src/bin/node_ready.rs`：就緒檢查指令。
