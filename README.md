@@ -24,10 +24,10 @@ Rust ROS 2 node（ROS 2 Humble、rclrs 0.8、Rust 1.85），由 ros_node-rs 範�
 
 - 輸出的 `header`（`request_id`、`stamp`、`frame_id`）照抄輸入。
 - 每個輸入的 pose 產生一個 `PoseComparison`，順序與輸入相同，`prompt_name`、`instance_id` 照抄，`dx`、`dy`、`dz`、`distance` 是 `pose.position` 與目標的差；`orientation`、`normal` 不使用。
-- 請求失敗時不發布任何訊息，node 繼續執行，並以 WARN 記錄 `request_id` 與原因（同一位置每秒最多一筆）：
+- node 只在排程器指揮時處理（見「排程器」）；沒有指令時，收到輸入也不輸出。
+- 請求失敗時不發布任何訊息，node 繼續執行，並以 WARN 記錄 `input/pose`、`request_id` 與原因（同一位置每秒最多一筆）：
   - 沒有目標 → FAILED（`NoTarget`），沒有 pose 時也一樣。
   - 有目標但請求裡沒有 pose → FAILED（`NoItems`）。
-  - 之後接上排程器整合套件，改由 step 狀態回報 FAILED。
 
 port 宣告在 `module.toml`（排程器的模組契約）：輸入 `pose`、輸出 `comparison`，與參數檔的 `topics.*`、`qos.*` 一致。
 
@@ -44,6 +44,10 @@ port 宣告在 `module.toml`（排程器的模組契約）：輸入 `pose`、輸
 | `target.position.x` | `0.0` | 目標位置 x，公尺，相機座標系；只在 `target.enabled` 為 `true` 時使用 |
 | `target.position.y` | `0.0` | 目標位置 y |
 | `target.position.z` | `0.0` | 目標位置 z |
+| `scheduler.step` | `pose_compare` | 這個 node 是哪一步（部署時設定） |
+| `scheduler.node` | `/vision/pipeline_scheduler` | 排程器 node 全名，以 `/` 開頭、結尾不是 `/`（部署時設定） |
+| `scheduler.wiring.enabled` | `true` | 是否接受排程器的接線公告（第 4 層） |
+| `scheduler.input_buffer` | `8` | 配對輸入 port 最多保留幾個 request_id 的輸入 |
 
 參數分層，後面蓋過前面：repo 參數檔 < 部署參數檔（launch 參數 `deploy_param_file`）< `-p`。
 
@@ -55,9 +59,22 @@ port 宣告在 `module.toml`（排程器的模組契約）：輸入 `pose`、輸
 - `ros/`：ROS 外層（crate 與 ROS 套件 `pose_compare_ros`，ament_cargo）。
   - `pose_compare_ros::convert::compare_array(&ObjectPoseArray, &CompareConfig) -> Result<PoseComparisonArray, RequestError>`：把一個請求逐一交給 `compare`，失敗原因是 `RequestError::NoTarget` 或 `RequestError::NoItems`。
   - `pose_compare_ros::convert::handle`：subscription 唯一呼叫的函式，回傳 `Outcome::Publish` 或 `Outcome::Failed`。
-  - `src/main.rs`：node `pose_compare`，讀參數、建立 publisher 與 subscription、記錄失敗。
+  - `pose_compare_ros::step::step_outcome`：把 `Outcome` 對應成 ONCE 的結束方式 `StepOutcome::Done`（發布後 DONE）或 `StepOutcome::Failed`（FAILED，原因含 `input/pose`）。
+  - `src/main.rs`：node `pose_compare`，讀參數、經排程器整合套件建立 port、處理指令、記錄失敗。
   - `src/bin/node_ready.rs`：就緒檢查指令。
 - `config/`、`schema/`、`launch/`：參數檔、schema、launch 檔。`module.toml`：port 宣告。
+
+## 排程器
+
+node 由 pipeline_scheduler 指揮（v0.1.1 的模組契約與整合套件 `pipeline_scheduler_step`），沒有獨立運作模式：沒有排程器的指令時不輸出。
+
+- node 訂閱 `<scheduler.node>/step_command`（`StepCommand`）與 `<scheduler.node>/wiring`（`Wiring`），發布 `<scheduler.node>/step_status`（`StepStatus`）；只處理 `step` 等於 `scheduler.step` 的指令。
+- `ONCE`：收到即回報 `STARTED`；`input/pose` 依 `header.request_id` 和指令配對，輸入到齊後比對、發布一則 `PoseComparisonArray`，回報 `DONE`。沒有目標或沒有 pose 時不發布，回報 `FAILED`，detail 寫出 `input/pose` 與原因。輸入在 `timeout_ms` 內沒到時由套件回報 `FAILED`。
+- `CONTINUOUS`：回報 `STARTED` 後，每則輸入都比對並發布；失敗只記 WARN log，不回報 `FAILED`。`STOP` 後回報 `DONE`，之後的輸入不再處理。
+- 接線公告（第 4 層）：`scheduler.wiring.enabled` 為 `true` 時，公告中 `step` 等於 `scheduler.step` 的項目會改掉 `pose`、`comparison` 的 topic；為 `false` 時忽略公告。
+- 四個 `scheduler.*` 參數（`scheduler.step`、`scheduler.node`、`scheduler.wiring.enabled`、`scheduler.input_buffer`）都必須有值，缺少或不合法時 node 啟動失敗並寫出參數名稱。
+- port 宣告在 `module.toml`（輸入 `pose`、輸出 `comparison`）；pose_compare 不讀任何請求參數，所以沒有 `[request_params]`。
+- 訊息套件 `pipeline_scheduler_msgs` 固定用 v0.1.1，和 vision_interfaces 一樣在映像裡建置。
 
 ## 開發
 
