@@ -52,9 +52,9 @@ port 宣告在 `module.toml`（排程器的模組契約）：輸入 `pose`、輸
 ## 從核心到 ROS
 
 - `core/`：純 Rust 核心 crate `pose_compare_core`，不依賴 ROS，單元測試不需要 ROS。`compare(&Position, &CompareConfig) -> Result<PoseComparison, CompareError>`；沒有目標時回傳 `CompareError::NoTarget`。
-- `ros/`：ROS 外層（crate 與 ROS 套件 `node_ros`，ament_cargo）。
-  - `node_ros::convert::compare_array(&ObjectPoseArray, &CompareConfig) -> Result<PoseComparisonArray, RequestError>`：把一個請求逐一交給 `compare`，失敗原因是 `RequestError::NoTarget` 或 `RequestError::NoItems`。
-  - `node_ros::convert::handle`：subscription 唯一呼叫的函式，回傳 `Outcome::Publish` 或 `Outcome::Failed`。
+- `ros/`：ROS 外層（crate 與 ROS 套件 `pose_compare_ros`，ament_cargo）。
+  - `pose_compare_ros::convert::compare_array(&ObjectPoseArray, &CompareConfig) -> Result<PoseComparisonArray, RequestError>`：把一個請求逐一交給 `compare`，失敗原因是 `RequestError::NoTarget` 或 `RequestError::NoItems`。
+  - `pose_compare_ros::convert::handle`：subscription 唯一呼叫的函式，回傳 `Outcome::Publish` 或 `Outcome::Failed`。
   - `src/main.rs`：node `pose_compare`，讀參數、建立 publisher 與 subscription、記錄失敗。
   - `src/bin/node_ready.rs`：就緒檢查指令。
 - `config/`、`schema/`、`launch/`：參數檔、schema、launch 檔。`module.toml`：port 宣告。
@@ -79,14 +79,14 @@ port 宣告在 `module.toml`（排程器的模組契約）：輸入 `pose`、輸
 ```sh
 source /opt/ros/humble/setup.bash
 mkdir -p ~/node_ws && cd ~/node_ws
-colcon build --base-paths ~/work/<repo 在 WS_PATH 下的路徑> --packages-up-to node_ros
+colcon build --base-paths ~/work/<repo 在 WS_PATH 下的路徑> --packages-up-to pose_compare_ros
 source install/setup.bash
 
-ros2 launch node_ros pose_compare.launch.xml
-ros2 launch node_ros pose_compare.launch.xml deploy_param_file:=<部署參數檔>
-ros2 run node_ros pose_compare --ros-args \
-  --params-file install/node_ros/share/node_ros/config/pose_compare.param.yaml \
+ros2 launch pose_compare_ros pose_compare.launch.xml
+ros2 launch pose_compare_ros pose_compare.launch.xml deploy_param_file:=<部署參數檔>
+ros2 run pose_compare_ros pose_compare --ros-args \
+  --params-file install/pose_compare_ros/share/pose_compare_ros/config/pose_compare.param.yaml \
   -p target.enabled:=true -p target.position.x:=0.5 -p target.position.y:=0.0 -p target.position.z:=1.0
 ```
 
-就緒檢查：`node_ready <node 完整名稱>` 在 node 初始化完成後回傳 0（例：`ros2 run node_ros node_ready /pose_compare`），規則見 [doc/node-spec.md「就緒與健康檢查」](doc/node-spec.md#就緒與健康檢查)。
+就緒檢查：`node_ready <node 完整名稱>` 在 node 初始化完成後回傳 0（例：`ros2 run pose_compare_ros node_ready /pose_compare`），規則見 [doc/node-spec.md「就緒與健康檢查」](doc/node-spec.md#就緒與健康檢查)。

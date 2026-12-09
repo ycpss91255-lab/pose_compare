@@ -16,13 +16,13 @@ setup() {
   [ "${status}" -eq 0 ]
 }
 
-@test "ros/package.xml declares ROS package node_ros, build type ament_cargo" {
+@test "ros/package.xml declares ROS package pose_compare_ros, build type ament_cargo" {
   local px="${RS_SRC}/ros/package.xml" name build_type
   [ -f "${px}" ] || { echo "missing ros/package.xml"; false; }
   name="$(yq -p xml -oy '.package.name' "${px}")"
   build_type="$(yq -p xml -oy '.package.export.build_type' "${px}")"
   echo "name=[${name}] build_type=[${build_type}]"
-  [ "${name}" = node_ros ]
+  [ "${name}" = pose_compare_ros ]
   [ "${build_type}" = ament_cargo ]
 }
 
