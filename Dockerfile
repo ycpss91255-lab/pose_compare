@@ -443,6 +443,25 @@ RUN vi_src=/tmp/vision_interfaces && \
     cmake --install "${vi_src}/build" && \
     rm -rf "${vi_src}"
 
+# pose_compare: pipeline_scheduler_msgs (StepCommand, StepStatus, Wiring) of
+# pipeline_scheduler, pinned to tag v0.1.1 (commit checked); built and
+# installed the same way as vision_interfaces above. Only the message
+# package (subdirectory pipeline_scheduler_msgs/) is built; the Rust
+# integration crate pipeline_scheduler_step comes through Cargo (git tag,
+# pre-fetched by the devel stage's cargo-fetch).
+RUN ps_src=/tmp/pipeline_scheduler && \
+    git clone --branch v0.1.1 --depth 1 \
+        https://github.com/ycpss91255-lab/pipeline_scheduler.git "${ps_src}" && \
+    test "$(git -C "${ps_src}" rev-parse HEAD)" = bf204e5fc8f4dee7812587b9a2069679ab2cc7f4 && \
+    set +u && . "/opt/ros/${ROS_DISTRO}/setup.bash" && set -u && \
+    cmake -S "${ps_src}/pipeline_scheduler_msgs" -B "${ps_src}/build" \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX="/opt/ros/${ROS_DISTRO}" \
+        -DBUILD_TESTING=OFF && \
+    cmake --build "${ps_src}/build" -j "$(nproc)" && \
+    cmake --install "${ps_src}/build" && \
+    rm -rf "${ps_src}"
+
 ############################## devel ##############################
 FROM devel-base AS devel
 
@@ -525,10 +544,16 @@ COPY ros/Cargo.toml /tmp/cargo-fetch/ros/
 # Cargo rejects a manifest whose targets have no source file, so every
 # target needs an empty stub here: when you add a bin / example / bench
 # target to a crate, add its stub file to the touch list below.
+# pose_compare: the git dependency pipeline_scheduler_step (tag v0.1.1).
+# `cargo fetch --locked` stores only the locked commit; `cargo update -p`
+# on the throw-away copy also stores the tag's ref, which a lock-less
+# offline build (e.g. the topic_probe fixture, a path dependent of the ros
+# crate) needs to resolve `tag = "v0.1.1"`.
 RUN mkdir -p /tmp/cargo-fetch/core/src /tmp/cargo-fetch/ros/src/bin && \
     touch /tmp/cargo-fetch/core/src/lib.rs /tmp/cargo-fetch/ros/src/lib.rs \
           /tmp/cargo-fetch/ros/src/main.rs /tmp/cargo-fetch/ros/src/bin/node_ready.rs && \
     cargo fetch --locked --manifest-path /tmp/cargo-fetch/Cargo.toml && \
+    cargo update --manifest-path /tmp/cargo-fetch/Cargo.toml -p pipeline_scheduler_step && \
     rm -rf /tmp/cargo-fetch && \
     chmod -R a+rwX "${CARGO_HOME}/registry" "${CARGO_HOME}/git"
 

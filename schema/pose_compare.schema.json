@@ -81,9 +81,43 @@
           },
           "required": ["enabled", "position"],
           "additionalProperties": false
+        },
+        "scheduler": {
+          "type": "object",
+          "description": "Scheduler integration (pipeline_scheduler v0.1.1 contract 1.5, 4, 5).",
+          "properties": {
+            "step": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The step this node is (StepCommand.step, Wiring entries)."
+            },
+            "node": {
+              "type": "string",
+              "pattern": "^/.*[^/]$",
+              "description": "Full name of the scheduler node: starts with /, does not end with /."
+            },
+            "wiring": {
+              "type": "object",
+              "properties": {
+                "enabled": {
+                  "type": "boolean",
+                  "description": "Accept the scheduler's Wiring announcement (layer 4)."
+                }
+              },
+              "required": ["enabled"],
+              "additionalProperties": false
+            },
+            "input_buffer": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Request ids kept per paired input port (input/pose)."
+            }
+          },
+          "required": ["step", "node", "wiring", "input_buffer"],
+          "additionalProperties": false
         }
       },
-      "required": ["topics", "qos", "target"],
+      "required": ["topics", "qos", "target", "scheduler"],
       "additionalProperties": false
     }
   },

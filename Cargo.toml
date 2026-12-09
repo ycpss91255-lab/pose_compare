@@ -13,10 +13,13 @@ publish = false
 [workspace.dependencies]
 pose_compare_core = { path = "core" }
 rclrs = "0.8"
-# Signal handling for a normal exit (node_ros::shutdown); already in the
+# Signal handling for a normal exit (pose_compare_ros::shutdown); already in the
 # lock through rclrs.
 libc = "0.2"
-# The core logs through this facade; node_ros forwards it to ROS logging.
+# The core logs through this facade; pose_compare_ros forwards it to ROS logging.
 log = { version = "0.4", features = ["std"] }
 # Generated interface crates of the sourced ROS install (std_msgs, ...).
 ros-env = "0.3"
+# Scheduler integration kit (pipeline_scheduler contract 5), pinned by tag;
+# the image pre-fetches it so cargo builds offline.
+pipeline_scheduler_step = { git = "https://github.com/ycpss91255-lab/pipeline_scheduler", tag = "v0.1.1" }

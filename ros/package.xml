@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
 <package format="3">
-  <name>node_ros</name>
+  <name>pose_compare_ros</name>
   <version>0.1.0</version>
   <description>ROS 2 layer of pose_compare (rclrs): the node pose_compare around pose_compare_core.</description>
   <maintainer email="noreply@example.com">pose_compare</maintainer>
@@ -9,6 +9,8 @@
 
   <!-- v0.1.0 (tag), installed in the image: see the Dockerfile. -->
   <depend>vision_interfaces</depend>
+  <!-- pipeline_scheduler v0.1.1 (tag), installed in the image: see the Dockerfile. -->
+  <depend>pipeline_scheduler_msgs</depend>
 
   <exec_depend>ros2launch</exec_depend>
 

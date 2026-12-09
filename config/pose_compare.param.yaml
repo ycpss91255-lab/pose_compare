@@ -29,3 +29,15 @@
         x: 0.0
         y: 0.0
         z: 0.0
+    # Scheduler integration (pipeline_scheduler v0.1.1 contract 1.5, 4, 5).
+    # A deployment sets the step and the scheduler it belongs to.
+    scheduler:
+      # The step this node is (StepCommand.step / Wiring entries).
+      step: pose_compare
+      # Full name of the scheduler node: <node>/step_command, /wiring, /step_status.
+      node: /vision/pipeline_scheduler
+      wiring:
+        # Accept the scheduler's Wiring announcement (layer 4).
+        enabled: true
+      # Request ids kept per paired input port (input/pose).
+      input_buffer: 8
