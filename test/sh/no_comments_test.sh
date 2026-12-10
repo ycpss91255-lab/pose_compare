@@ -121,7 +121,10 @@ function scan_yaml(   i, n, c, p) {
 			if (c == "\"") q = ""
 			i++; continue
 		}
-		if (c == "#" && (p == "" || p ~ /[ \t]/)) { emit("comment", substr(line, i)); return }
+		if (c == "#" && (p == "" || p ~ /[ \t]/)) {
+			if (!(substr(line, 1, i - 1) ~ /^[ \t]*(-[ \t]+)?uses:[ \t]+["\047]?[^ \t"\047@]+@[0-9a-fA-F]{40}["\047]?[ \t]+$/ && substr(line, i) ~ /^# v[0-9]+(\.[0-9]+)*[ \t]*$/)) emit("comment", substr(line, i))
+			return
+		}
 		if ((c == "\047" || c == "\"") && (p == "" || p ~ /[ \t:\[{,=(-]/)) { q = c == "\047" ? "s" : "d"; i++; continue }
 		i++
 	}
@@ -323,6 +326,12 @@ c: x#y
 d: |
   echo "#" '#'
 url: http://h/#frag
+steps:
+  - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v4
+  - uses: "actions/setup-python@0123456789ABCDEF0123456789ABCDEF01234567" # v5.1.0
+jobs:
+  b:
+    uses: owner/repo/.github/workflows/w.yaml@0123456789abcdef0123456789abcdef01234567 # v1.2
 EOF
 expect_scan clean.yaml 0 "$TMP/clean.yaml"
 
@@ -332,8 +341,15 @@ a: 1 # trailing
 run: |
   # step comment
   echo ok
+steps:
+  - uses: actions/checkout@0123456 # v4
+  - uses: actions/checkout@v4 # v4
+  - uses: actions/checkout@0123456789abcdef0123456789abcdef012345678 # v4
+  - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # pinned
+  - uses: actions/checkout@0123456789abcdef0123456789abcdef01234567 # v4 pinned
+  - run: echo x@0123456789abcdef0123456789abcdef01234567 # v4
 EOF
-expect_scan dirty.yaml 3 "$TMP/dirty.yaml"
+expect_scan dirty.yaml 9 "$TMP/dirty.yaml"
 
 cat >"$TMP/clean.rs" <<'EOF'
 #![allow(dead_code)]
