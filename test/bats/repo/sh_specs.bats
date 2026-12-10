@@ -33,3 +33,8 @@ run_spec() {
   run_spec readme_test.sh
   [ "${status}" -eq 0 ]
 }
+
+@test "no comments in code and config outside .base (test/sh/no_comments_test.sh)" {
+  run_spec no_comments_test.sh
+  [ "${status}" -eq 0 ]
+}
