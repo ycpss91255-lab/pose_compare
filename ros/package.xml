@@ -9,6 +9,7 @@
 
   <!-- v0.1.0 (tag), installed in the image: see the Dockerfile. -->
   <depend>vision_interfaces</depend>
+  <depend>pipeline_scheduler_msgs</depend>
 
   <exec_depend>ros2launch</exec_depend>
 
