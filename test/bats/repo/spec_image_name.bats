@@ -5,18 +5,18 @@ setup() {
 }
 
 rs_spec_repo_from_image_helper() {
-  bash -c 'source "$1/test/bats/image/test_helper.bash" && echo "${RS_SPEC_REPO}"' _ "${RS_SRC}"
+  env "$@" bash -c 'source "$1/test/bats/image/test_helper.bash" && echo "${RS_SPEC_REPO}"' _ "${RS_SRC}"
 }
 
 @test "image specs: RS_SPEC_REPO defaults to pose_compare-spec" {
-  run env -u RS_SPEC_REPO bash -c "$(declare -f rs_spec_repo_from_image_helper); rs_spec_repo_from_image_helper"
+  run rs_spec_repo_from_image_helper -u RS_SPEC_REPO
   echo "RS_SPEC_REPO=[${output}]"
   [ "${status}" -eq 0 ]
   [ "${output}" = pose_compare-spec ]
 }
 
 @test "image specs: RS_SPEC_REPO can still be overridden from the environment" {
-  run env RS_SPEC_REPO=override-spec bash -c "$(declare -f rs_spec_repo_from_image_helper); rs_spec_repo_from_image_helper"
+  run rs_spec_repo_from_image_helper RS_SPEC_REPO=override-spec
   echo "RS_SPEC_REPO=[${output}]"
   [ "${status}" -eq 0 ]
   [ "${output}" = override-spec ]
