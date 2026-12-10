@@ -29,3 +29,9 @@
         x: 0.0
         y: 0.0
         z: 0.0
+    scheduler:
+      step: pose_compare
+      node: /vision/pipeline_scheduler
+      wiring:
+        enabled: true
+      input_buffer: 8

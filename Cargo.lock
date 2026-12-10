@@ -506,6 +506,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "13bee6c73da26345c729282832b60b0363cf3dd9f4bfd81d8551b7a1c889a113"
 
 [[package]]
+name = "pipeline_scheduler_step"
+version = "0.1.0"
+source = "git+https://github.com/ycpss91255-lab/pipeline_scheduler?tag=v0.1.2#80e0c4764d9dedc131c451e46e046a97b3e19e1d"
+dependencies = [
+ "rclrs",
+ "ros-env",
+]
+
+[[package]]
 name = "piper"
 version = "0.2.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -543,6 +552,7 @@ version = "0.1.0"
 dependencies = [
  "libc",
  "log",
+ "pipeline_scheduler_step",
  "pose_compare_core",
  "rclrs",
  "ros-env",

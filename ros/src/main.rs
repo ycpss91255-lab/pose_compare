@@ -7,18 +7,20 @@
 //! code.
 
 use std::process::ExitCode;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::Duration;
 
-use pose_compare_ros::convert::{handle, Outcome};
+use pipeline_scheduler_step::ros::{ContinuousStart, OutputPort, StepNode, StepRequest};
+use pose_compare_ros::convert::{handle, Outcome, RequestError};
 use pose_compare_ros::pose_compare_core::{CompareConfig, Position};
 use pose_compare_ros::qos::PortQos;
 use pose_compare_ros::rclrs::*;
+use pose_compare_ros::step::{step_outcome, StepOutcome, INPUT_PORT, OUTPUT_PORT};
 use pose_compare_ros::topics::Topic;
 use ros_env::vision_interfaces::msg::{ObjectPoseArray, PoseComparisonArray};
 
 const NODE_NAME: &str = "pose_compare";
-const INPUT_PORT: &str = "pose";
-const OUTPUT_PORT: &str = "comparison";
 const TARGET_ENABLED_PARAM: &str = "target.enabled";
 const TARGET_X_PARAM: &str = "target.position.x";
 const TARGET_Y_PARAM: &str = "target.position.y";
@@ -54,8 +56,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let output_qos = pose_compare_ros::qos::output(&node, OUTPUT_PORT)?;
     let target = Target::declare(&node)?;
 
-    let _endpoints = create_endpoints(
+    let step = StepNode::new(&node)?;
+    create_endpoints(
         &node,
+        &step,
         Ports {
             input: (&input, &input_qos),
             output: (&output, &output_qos),
@@ -119,48 +123,84 @@ struct Ports<'a> {
     output: (&'a Topic, &'a PortQos),
 }
 
-/// Keeps the subscription alive (the publisher lives in its callback).
-struct Endpoints {
-    _subscription: Subscription<ObjectPoseArray>,
-}
-
-/// Creates every publisher and subscription of the node, in one place.
-///
-/// Hook: the scheduler integration kit's wiring announcement will set the
-/// topics here (pipeline_scheduler module contract); not implemented yet.
 fn create_endpoints(
     node: &Node,
+    step: &StepNode,
     ports: Ports<'_>,
     config: CompareConfig,
-) -> Result<Endpoints, RclrsError> {
+) -> Result<(), Box<dyn std::error::Error>> {
     let (output, output_qos) = ports.output;
     let (input, input_qos) = ports.input;
-    let publisher =
-        node.create_publisher::<PoseComparisonArray>(output.as_str().qos(output_qos.profile()))?;
+    let publisher = Arc::new(step.output::<PoseComparisonArray>(
+        OUTPUT_PORT,
+        output.as_str(),
+        output_qos.profile(),
+    )?);
     let logger = node.logger().clone();
-    let subscription = node.create_subscription(
-        input.as_str().qos(input_qos.profile()),
-        move |msg: ObjectPoseArray| match handle(&msg, &config) {
-            Outcome::Publish(out) => {
-                if let Err(e) = publisher.publish(out) {
-                    // A failed message must not stop the node; repeats are throttled.
-                    log_error!(
-                        logger.throttle(Duration::from_secs(1)),
-                        "output/comparison: publish failed: {e}"
-                    );
+    let continuous = Arc::new(AtomicBool::new(false));
+
+    {
+        let publisher = Arc::clone(&publisher);
+        let logger = logger.clone();
+        let continuous = Arc::clone(&continuous);
+        step.paired_input::<ObjectPoseArray, _, _>(
+            INPUT_PORT,
+            input.as_str(),
+            input_qos.profile(),
+            |msg: &ObjectPoseArray| msg.header.request_id.to_string(),
+            move |msg: ObjectPoseArray| {
+                if !continuous.load(Ordering::SeqCst) {
+                    return;
                 }
-            }
-            // Hook: the scheduler integration kit will report this as the
-            // step status FAILED (StepStatus); for now it is only logged.
-            Outcome::Failed { request_id, reason } => {
-                log_warn!(
-                    logger.throttle(Duration::from_secs(1)),
-                    "input/{INPUT_PORT}: request {request_id} FAILED: {reason}"
-                );
-            }
-        },
-    )?;
-    Ok(Endpoints {
-        _subscription: subscription,
-    })
+                match handle(&msg, &config) {
+                    Outcome::Publish(out) => publish(&publisher, out, &logger),
+                    Outcome::Failed { request_id, reason } => {
+                        log_failed(&logger, &request_id, reason)
+                    }
+                }
+            },
+        )?;
+    }
+
+    step.on_command(move |req: StepRequest| {
+        let Some(msg) = req.input::<ObjectPoseArray>(INPUT_PORT) else {
+            req.failed(&format!("input/{INPUT_PORT}: no input for the request"));
+            return;
+        };
+        let outcome = handle(&msg, &config);
+        if let Outcome::Failed { request_id, reason } = &outcome {
+            log_failed(&logger, request_id, *reason);
+        }
+        match step_outcome(outcome) {
+            StepOutcome::Done(out) => match publisher.publish(out) {
+                Ok(()) => req.done(),
+                Err(e) => req.failed(&format!("output/{OUTPUT_PORT}: publish failed: {e}")),
+            },
+            StepOutcome::Failed(reason) => req.failed(&reason),
+        }
+    });
+
+    let on_start = Arc::clone(&continuous);
+    let on_stop = continuous;
+    step.on_continuous(
+        move |_run: ContinuousStart| on_start.store(true, Ordering::SeqCst),
+        move |_request_id: &str| on_stop.store(false, Ordering::SeqCst),
+    );
+    Ok(())
+}
+
+fn publish(publisher: &OutputPort<PoseComparisonArray>, out: PoseComparisonArray, logger: &Logger) {
+    if let Err(e) = publisher.publish(out) {
+        log_error!(
+            logger.throttle(Duration::from_secs(1)),
+            "output/{OUTPUT_PORT}: publish failed: {e}"
+        );
+    }
+}
+
+fn log_failed(logger: &Logger, request_id: &str, reason: RequestError) {
+    log_warn!(
+        logger.throttle(Duration::from_secs(1)),
+        "input/{INPUT_PORT}: request {request_id} FAILED: {reason}"
+    );
 }
