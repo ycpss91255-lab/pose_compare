@@ -1,20 +1,3 @@
-# Shared helpers for the specs that run the node pose_compare
-# (06_pose_compare_node, 07_param_layers_qos, 09_logging, 10_ready,
-# 11_pose_compare_io). Load after test_helper.
-#
-# The node subscribes ~/input/pose (vision_interfaces/msg/ObjectPoseArray)
-# and publishes ~/output/comparison (vision_interfaces/msg/PoseComparisonArray);
-# vision_interfaces v0.1.0 must be available to colcon and to the ros2 CLI.
-#
-# The repo is colcon-built once per container run from its own writable
-# copy (${RS_WS}/node_src). That copy also gets files planted under config/
-# that are not top-level *.param.yaml (a base component directory
-# config/shell/ and a stray top-level file): only the top-level
-# *.param.yaml files may end up in share/pose_compare_ros/config/ (07 checks this).
-#
-# Each node test runs on its own ROS_DOMAIN_ID (localhost only), under a
-# timeout; node_teardown stops the node (and the launch process).
-
 NODE_EXEC=pose_compare
 NODE=/t/pose_compare
 IN_TOPIC=/t/pose_compare/input/pose
@@ -24,11 +7,8 @@ OUT_TYPE=vision_interfaces/msg/PoseComparisonArray
 NODE_WS="${RS_WS}/node_ws"
 NODE_SRC="${RS_WS}/node_src"
 
-# Files planted in the build copy, relative to its root (see above).
 RS_PLANTED_CONFIG=(config/shell/x config/shell/extra.param.yaml config/notes.txt)
 
-# Call from setup(): sources the install, sets the per-test node state.
-# <domain base>: ROS_DOMAIN_ID = base + test number (one base per file).
 node_setup() {
   if [[ -f "${NODE_WS}/install/setup.bash" ]]; then
     # shellcheck disable=SC1091
@@ -57,15 +37,11 @@ print(p.get("scheduler", {}).get(sys.argv[2], ""))
 ' "${RS_SRC}/config/pose_compare.param.yaml" "$1" 2>/dev/null || true
 }
 
-# Call from teardown().
 node_teardown() {
-  # First the /rosout recorder: the `wait` below would wait for it too.
   stop_rosout
   local pid
   for pid in "${PUB_PID}" "${NODE_PID}"; do
     [[ -n "${pid}" ]] || continue
-    # GNU timeout leads its own process group: signal the whole group so
-    # `ros2 launch` and the node it started both go.
     kill -INT -- "-${pid}" 2>/dev/null || kill -INT "${pid}" 2>/dev/null || true
     for _ in 1 2 3 4 5 6 7 8 9 10; do
       kill -0 "${pid}" 2>/dev/null || break
@@ -74,12 +50,9 @@ node_teardown() {
     kill -KILL -- "-${pid}" 2>/dev/null || kill -KILL "${pid}" 2>/dev/null || true
   done
   wait 2>/dev/null || true
-  # `ros2 topic pub` has no --no-daemon and starts a ros2 daemon: stop it.
   ros2 daemon stop >/dev/null 2>&1 || true
 }
 
-# colcon build the build copy once per container run (pose_compare_ros and what it
-# depends on); records exit status and log.
 rs_node_build_once() {
   local ws="${NODE_WS}"
   if [[ ! -f "${ws}/build.status" ]]; then
@@ -105,7 +78,6 @@ rs_node_build_once() {
   fi
 }
 
-# Fail the test (with the build log) unless colcon built pose_compare_ros.
 require_build() {
   if [[ "$(cat "${NODE_WS}/build.status")" != "0" ]]; then
     echo "colcon build of pose_compare_ros failed:"
@@ -115,12 +87,10 @@ require_build() {
   [[ -f "${NODE_WS}/install/setup.bash" ]] || { echo "no install/setup.bash"; return 1; }
 }
 
-# share/pose_compare_ros of the colcon install.
 share_dir() {
   ros2 pkg prefix --share pose_compare_ros 2>/dev/null
 }
 
-# Installed repo param file (fails if missing).
 repo_params() {
   local f
   f="$(share_dir)/config/pose_compare.param.yaml"
@@ -128,22 +98,15 @@ repo_params() {
   echo "${f}"
 }
 
-# Target arguments for a node run: -p target.enabled:=true and
-# target.position.{x,y,z} (metres).  target_args <x> <y> <z>
 target_args() {
   echo "-p target.enabled:=true -p target.position.x:=$1 -p target.position.y:=$2 -p target.position.z:=$3"
 }
 
-# start_node <cmd...>: run cmd under timeout (its own process group), in
-# the background.
 start_node() {
   timeout --signal=INT --kill-after=5 120 "$@" >"${NODE_LOG}" 2>&1 3>&- &
   NODE_PID=$!
 }
 
-# start_launch [<name>:=<value>...]: `ros2 launch` the installed
-# pose_compare.launch.xml pushed into namespace /t, via a wrapper launch file
-# that passes the given launch arguments to the include.
 start_launch() {
   require_build || return 1
   local wrapper="${BATS_TEST_TMPDIR}/wrap.launch.xml" a args=""
@@ -162,14 +125,11 @@ XML
   start_node ros2 launch "${wrapper}"
 }
 
-# start_run <ros args...>: `ros2 run pose_compare_ros pose_compare` in namespace /t.
 start_run() {
   require_build || return 1
   start_node ros2 run pose_compare_ros "${NODE_EXEC}" --ros-args -r __ns:=/t "$@"
 }
 
-# Topics listed under "<section>:" of `ros2 node info`, minus the ones
-# every node has.
 node_topics() {
   local section="$1" info="$2"
   awk -v want="  ${section}:" '
@@ -192,8 +152,6 @@ dump_node_log() {
   cat "${NODE_LOG}"
 }
 
-# wait_for_endpoints: poll `ros2 node info /t/pose_compare` until it shows a
-# subscriber and a publisher of its own (~30 s). Sets SUBS / PUBS.
 wait_for_endpoints() {
   local info=""
   SUBS="" PUBS=""
@@ -215,9 +173,6 @@ wait_for_endpoints() {
   return 1
 }
 
-# poses_msg <request_id> [<prompt_name>:<instance_id>:<x>:<y>:<z>]...: an
-# ObjectPoseArray in `ros2 topic pub` YAML; header.frame_id is "cam",
-# header.stamp 12.5 s; orientation identity, normal (0, 0, -1).
 poses_msg() {
   python3 -c '
 import json, sys
@@ -321,7 +276,7 @@ roundtrip() {
   run_probe "$(plan '{"wait_match": 30}' "$(act_command "${rid}" "${MODE_ONCE}")" \
     "$(act_publish "${msg}")" "$(act_until_end "${rid}")" \
     '{"until_outputs": 1, "timeout": 3}')" || return 1
-  # shellcheck disable=SC2034 # read by the specs through received_get
+  # shellcheck disable=SC2034
   RECEIVED="$(outputs_of "${rid}" | head -n 1)"
   if [[ -z "${RECEIVED}" ]]; then
     echo "no PoseComparisonArray for ${rid} on ${OUT_TOPIC}; StepStatus of ${rid}:"
@@ -331,8 +286,6 @@ roundtrip() {
   fi
 }
 
-# received_get <python expression on m>: evaluate against the RECEIVED
-# message (a dict), e.g. received_get 'm["comparisons"][0]["dx"]'.
 received_get() {
   python3 -c '
 import sys, yaml
@@ -360,11 +313,8 @@ expect_no_output() {
   fi
 }
 
-# rcl_interfaces/msg/Log level of WARN.
 ROS_WARN=30
 
-# start_rosout: record /rosout in the background (unbuffered, so the file
-# is up to date while the recorder runs).
 start_rosout() {
   PYTHONUNBUFFERED=1 timeout --signal=INT --kill-after=5 120 \
     ros2 topic echo --no-daemon /rosout rcl_interfaces/msg/Log \
@@ -384,10 +334,6 @@ stop_rosout() {
   ROSOUT_PID=""
 }
 
-# rosout_records <min level> [<string>...]: the recorded /rosout messages
-# from a logger whose name contains pose_compare with level >= <min level>
-# and whose message (msg field only) contains every <string>, one per line
-# as "<level> <name> <msg>".
 rosout_records() {
   python3 -c '
 import sys, yaml
@@ -406,8 +352,6 @@ for doc in open(sys.argv[1]).read().split("\n---"):
 ' "${ROSOUT_LOG}" "$@"
 }
 
-# wait_for_record <min level> <string>...: poll the recording (~20 s) until
-# rosout_records finds a record.
 wait_for_record() {
   for _ in $(seq 1 20); do
     [[ -n "$(rosout_records "$@")" ]] && return 0

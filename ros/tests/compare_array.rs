@@ -1,19 +1,3 @@
-//! pose_compare#2: the ROS layer's pure conversion
-//! `pose_compare_ros::convert::compare_array`, tested without a running ROS graph.
-//!
-//! One request in (`ObjectPoseArray`), one request out
-//! (`PoseComparisonArray`):
-//! - the header (request_id, stamp, frame_id) is copied unchanged;
-//! - each pose gives one comparison, in input order, with its prompt_name
-//!   and instance_id copied; dx/dy/dz/distance are
-//!   `pose_compare_core::compare` of `pose.position` against the target
-//!   (orientation and normal are not used);
-//! - no target -> `RequestError::NoTarget` (also when there are no poses);
-//! - target set but no poses -> `RequestError::NoItems`.
-//!
-//! The outer node publishes on `Ok` and, on `Err`, sends nothing and logs
-//! the error's text (it names the reason).
-
 use pose_compare_core::{compare, CompareConfig, Position};
 use pose_compare_ros::convert::{compare_array, RequestError};
 use ros_env::builtin_interfaces::msg::Time;

@@ -1,19 +1,5 @@
 #!/usr/bin/env bats
-# pose_compare#2: a failed request is reported in the log (doc/node-spec.md,
-# "log" and "錯誤處理"; StepStatus FAILED comes with the scheduler kit).
-#
-# With no target (repo param file: target.enabled false) every request
-# fails: no output, and /rosout gets a WARN or ERROR record from the node
-# whose message names the port (input/pose), "target" and the request_id
-# (doc/node-spec.md, "錯誤處理": the log gives the port and the reason).
-# A request that succeeds logs no WARN or worse. Repeated failures are
-# throttled per call site: at most one record per site per second.
-#
-# Each test records /rosout (rcl_interfaces/msg/Log) with
-# `ros2 topic echo --no-daemon` from before the node starts, under a
-# timeout, then inspects the records. Node helpers: node_helper.bash.
 
-# The failure records counted below contain this word.
 FAIL_WORD=target
 
 setup_file() {
@@ -46,13 +32,10 @@ send_requests() {
   run_probe "$(plan "${acts[@]}")"
 }
 
-# Number of WARN-or-worse records from pose_compare containing FAIL_WORD.
 fail_count() {
   rosout_records "${ROS_WARN}" "${FAIL_WORD}" | grep -c . || true
 }
 
-# wait_for_fail <request_id>: poll the recording (~20 s) for a WARN-or-worse
-# record from pose_compare whose message contains FAIL_WORD and <request_id>.
 wait_for_fail() {
   wait_for_record "${ROS_WARN}" "${FAIL_WORD}" "$1"
 }
@@ -86,19 +69,16 @@ wait_for_fail() {
 
 @test "target set: a request gets an output and no WARN (or worse) (control: a no-target node does warn)" {
   start_rosout
-  # shellcheck disable=SC2046 # target_args gives separate words
-  start_run --params-file "$(repo_params)" $(target_args 0.0 0.0 1.0)
+  local -a ta
+  read -ra ta <<<"$(target_args 0.0 0.0 1.0)"
+  start_run --params-file "$(repo_params)" "${ta[@]}"
   roundtrip "$(poses_msg r-ok-1 obj:1:0.1:0.2:0.3)"
   echo "${RECEIVED}"
-  # Leave time for a (wrong) warning to arrive.
   sleep 3
   local recs
   recs="$(rosout_records "${ROS_WARN}")"
   echo "records >= WARN after r-ok-1: [${recs}]"
   [ -z "${recs}" ] || { echo "warning for a request that succeeded"; false; }
-  # Control: the recording works (a failing request does show up). Stop
-  # the recorder first: node_teardown waits for every background job,
-  # the recorder included; then record afresh for the second node.
   stop_rosout
   node_teardown
   start_rosout
@@ -118,7 +98,6 @@ wait_for_fail() {
   n="$(fail_count)"
   echo "after 5 failing requests in ~0.2 s: ${n} failure record(s)"
   [ "${n}" -eq 1 ] || { rosout_records "${ROS_WARN}"; false; }
-  # More than a second after the first record.
   send_requests 1 r-later
   for _ in $(seq 1 10); do
     [ "$(fail_count)" -ge 2 ] && break

@@ -1,19 +1,4 @@
 #!/usr/bin/env bats
-# pose_compare#2: the node's message behaviour, end to end.
-#
-#   input  ~/input/pose        vision_interfaces/msg/ObjectPoseArray
-#   output ~/output/comparison vision_interfaces/msg/PoseComparisonArray
-#
-# One output message per input message (one request). The header is copied
-# unchanged; each pose gives one comparison, in input order, with its
-# prompt_name and instance_id copied and dx/dy/dz = measured position -
-# target, distance = Euclidean norm (camera frame, metres; one target for
-# every item). A failed request sends no message and the node keeps
-# running:
-#   - no target (target.enabled false, the repo default) -> FAILED (NoTarget)
-#   - target set but no poses -> FAILED (NoItems)
-# The failure log record: 09_logging.bats. The pure conversion:
-# ros/tests/compare_array.rs.
 
 setup_file() {
   load test_helper
@@ -24,8 +9,6 @@ setup_file() {
 setup() {
   load test_helper
   load node_helper
-  # ROS_DOMAIN_ID 191-198: Fast DDS allows at most 232, and the other
-  # node specs use 101-109, 141-150, 171-186, 201-203 and 211-221.
   node_setup 190
 }
 
@@ -33,9 +16,6 @@ teardown() {
   node_teardown
 }
 
-# expect_record <request_id> <reason word>: /rosout (recorded since
-# start_rosout) has a WARN-or-worse record from pose_compare whose message
-# contains both.
 expect_record() {
   wait_for_record "${ROS_WARN}" "$1" "$2" && return 0
   echo "no WARN/ERROR record from pose_compare with '$1' and '$2'; all pose_compare records:"
@@ -43,7 +23,6 @@ expect_record() {
   return 1
 }
 
-# check <python expression on m>: assert on the RECEIVED message.
 check() {
   local got
   got="$(received_get "$1")" || return 1
@@ -63,8 +42,9 @@ check() {
 }
 
 @test "target set: one ObjectPoseArray gives one PoseComparisonArray with the header copied" {
-  # shellcheck disable=SC2046 # target_args gives separate words
-  start_run --params-file "$(repo_params)" $(target_args 0.5 0.25 1.0)
+  local -a ta
+  read -ra ta <<<"$(target_args 0.5 0.25 1.0)"
+  start_run --params-file "$(repo_params)" "${ta[@]}"
   roundtrip "$(poses_msg r-hdr-1 a:3:1.5:0.25:2.0)"
   echo "${RECEIVED}"
   check 'm["header"]["request_id"] == "r-hdr-1"'
@@ -73,8 +53,9 @@ check() {
 }
 
 @test "target set: one comparison per pose, in input order, with prompt_name and instance_id copied" {
-  # shellcheck disable=SC2046
-  start_run --params-file "$(repo_params)" $(target_args 0.5 0.25 1.0)
+  local -a ta
+  read -ra ta <<<"$(target_args 0.5 0.25 1.0)"
+  start_run --params-file "$(repo_params)" "${ta[@]}"
   roundtrip "$(poses_msg r-items-1 a:3:1.5:0.25:2.0 b:0:0.5:1.25:1.0 a:7:0.5:0.25:1.0)"
   echo "${RECEIVED}"
   check 'len(m["comparisons"]) == 3'
@@ -82,8 +63,9 @@ check() {
 }
 
 @test "target set: dx, dy, dz = measured - target and distance = their norm" {
-  # shellcheck disable=SC2046
-  start_run --params-file "$(repo_params)" $(target_args 0.5 0.25 1.0)
+  local -a ta
+  read -ra ta <<<"$(target_args 0.5 0.25 1.0)"
+  start_run --params-file "$(repo_params)" "${ta[@]}"
   roundtrip "$(poses_msg r-val-1 a:3:1.5:0.25:2.0 b:0:0.5:1.25:1.0 a:7:0.5:0.25:1.0)"
   echo "${RECEIVED}"
   check 'all(abs(a - b) < 1e-9 for a, b in zip([m["comparisons"][0][k] for k in ("dx", "dy", "dz", "distance")], [1.0, 0.0, 1.0, 2 ** 0.5]))'
@@ -100,22 +82,22 @@ check() {
   start_rosout
   start_run --params-file "$(repo_params)"
   expect_no_output "$(poses_msg r-nt-2)" 3
-  # The request really arrived: a WARN-or-worse record with its id and the
-  # NoTarget reason (no target is checked before the empty array).
   expect_record r-nt-2 target
 }
 
 @test "target set but no poses (NoItems): no output message, the node keeps running, and it logs NoItems for the request" {
   start_rosout
-  # shellcheck disable=SC2046
-  start_run --params-file "$(repo_params)" $(target_args 0.5 0.25 1.0)
+  local -a ta
+  read -ra ta <<<"$(target_args 0.5 0.25 1.0)"
+  start_run --params-file "$(repo_params)" "${ta[@]}"
   expect_no_output "$(poses_msg r-empty-1)" 3
   expect_record r-empty-1 "no pose"
 }
 
 @test "after a failed request the node still answers the next one" {
-  # shellcheck disable=SC2046
-  start_run --params-file "$(repo_params)" $(target_args 0.5 0.25 1.0)
+  local -a ta
+  read -ra ta <<<"$(target_args 0.5 0.25 1.0)"
+  start_run --params-file "$(repo_params)" "${ta[@]}"
   expect_no_output "$(poses_msg r-empty-2)" 2
   roundtrip "$(poses_msg r-after-1 a:3:1.5:0.25:2.0)"
   echo "${RECEIVED}"

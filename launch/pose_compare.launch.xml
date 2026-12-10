@@ -1,8 +1,4 @@
 <launch>
-  <!-- pose_compare; runs in the namespace the caller pushes (e.g.
-       push-ros-namespace), never a global one.
-       Parameter layers, later wins: the repo param file, then the optional
-       deployment param file, then -p given to the node (pose_compare_ros::params). -->
   <arg name="deploy_param_file" default=""
        description="Deployment param file loaded after the repo one; empty: none."/>
   <let name="repo_param_file" value="$(find-pkg-share pose_compare_ros)/config/pose_compare.param.yaml"/>

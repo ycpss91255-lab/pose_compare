@@ -1,12 +1,4 @@
 #!/usr/bin/env bats
-# Runs the POSIX sh spec checks of issue #2 in the gate (test-tools image,
-# repo mounted read-only). Each script runs from the repo root, prints
-# PASS / FAIL lines and exits non-zero on failure; see the scripts for
-# what they check.
-#   test/sh/node_spec_doc_test.sh      doc/node-spec.md structure
-#   test/sh/param_default_lint_test.sh script/lint/param_no_default.sh
-#   test/sh/readme_test.sh             README.md (pose_compare#2: purpose,
-#                                      I/O, parameters, core → ROS)
 
 setup() {
   load test_helper
@@ -31,5 +23,10 @@ run_spec() {
 
 @test "README.md describes pose_compare (test/sh/readme_test.sh)" {
   run_spec readme_test.sh
+  [ "${status}" -eq 0 ]
+}
+
+@test "no comments in code and config outside .base (test/sh/no_comments_test.sh)" {
+  run_spec no_comments_test.sh
   [ "${status}" -eq 0 ]
 }
