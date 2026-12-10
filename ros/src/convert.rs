@@ -1,26 +1,11 @@
-//! One request in, one request out: `ObjectPoseArray` ->
-//! `PoseComparisonArray` through `pose_compare_core::compare`. Pure (no
-//! node, no parameters), so it is tested without a ROS graph.
-//!
-//! - The header (request_id, stamp, frame_id) is copied unchanged.
-//! - Each pose gives one comparison, in input order, with its prompt_name
-//!   and instance_id copied. Only `pose.position` is compared; orientation
-//!   and normal are not used (rpy is not in this version).
-//! - No target -> [`RequestError::NoTarget`], checked first (also when
-//!   there are no poses); target set but no poses ->
-//!   [`RequestError::NoItems`].
-
 use std::fmt;
 
 use pose_compare_core::{compare, CompareConfig, CompareError, Position};
 use ros_env::vision_interfaces::msg::{ObjectPoseArray, PoseComparison, PoseComparisonArray};
 
-/// Why a request fails: nothing is published for it (FAILED).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RequestError {
-    /// No target pose is set (`target.enabled` is false).
     NoTarget,
-    /// A target is set, but the request has no pose to compare.
     NoItems,
 }
 
@@ -43,7 +28,6 @@ impl From<CompareError> for RequestError {
     }
 }
 
-/// Compares every pose of the request with the target of `config`.
 pub fn compare_array(
     msg: &ObjectPoseArray,
     config: &CompareConfig,
@@ -83,19 +67,15 @@ pub fn compare_array(
     })
 }
 
-/// What the node does with one request.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Outcome {
-    /// Publish this message on `~/output/comparison`.
     Publish(PoseComparisonArray),
-    /// The request failed: nothing is published.
     Failed {
         request_id: String,
         reason: RequestError,
     },
 }
 
-/// One request -> [`Outcome`]: the only thing the subscription calls.
 pub fn handle(msg: &ObjectPoseArray, config: &CompareConfig) -> Outcome {
     match compare_array(msg, config) {
         Ok(out) => Outcome::Publish(out),

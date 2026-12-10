@@ -1,6 +1,3 @@
-//! 第一刀：已知姿態與目標 → xyz 差距正確（pose_compare#2）。
-//! 正負號（暫定）：d = 實際 − 目標；位置單位公尺，相機座標系。
-
 use pose_compare_core::{compare, CompareConfig, CompareError, PoseComparison, Position};
 
 const EPS: f64 = 1e-9;

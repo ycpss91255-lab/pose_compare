@@ -1,7 +1,3 @@
-//! ROS 2 layer of pose_compare around `pose_compare_core`, built on rclrs.
-//! Needs a sourced ROS environment (ROS_DISTRO, AMENT_PREFIX_PATH) with
-//! vision_interfaces v0.1.0 to build.
-
 pub use pose_compare_core;
 pub use rclrs;
 
