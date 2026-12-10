@@ -7,7 +7,6 @@
   <maintainer email="noreply@example.com">pose_compare</maintainer>
   <license>Apache-2.0</license>
 
-  <!-- v0.1.0 (tag), installed in the image: see the Dockerfile. -->
   <depend>vision_interfaces</depend>
   <depend>pipeline_scheduler_msgs</depend>
 
