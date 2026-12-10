@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 libc.workspace = true
 log.workspace = true
+pipeline_scheduler_step.workspace = true
 pose_compare_core.workspace = true
 rclrs.workspace = true
 ros-env.workspace = true

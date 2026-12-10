@@ -111,6 +111,20 @@ need_in '執行' \
 	'ros2 run pose_compare_ros pose_compare' \
 	'node_ready'
 
+need_in '排程器' \
+	'pipeline_scheduler' \
+	'v0.1.2' \
+	'StepCommand' \
+	'StepStatus' \
+	'ONCE' \
+	'CONTINUOUS' \
+	'scheduler.step' \
+	'scheduler.node' \
+	'scheduler.wiring.enabled' \
+	'scheduler.input_buffer' \
+	'input/pose' \
+	'module.toml'
+
 # --- 7. link to the node spec -----------------------------------------------------------
 grep -qE '\]\((\./)?doc/node-spec\.md(#[^)]*)?\)' "$DOC" ||
 	fail "no markdown link to doc/node-spec.md"
