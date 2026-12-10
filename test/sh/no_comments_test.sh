@@ -15,7 +15,7 @@ function emit(kind, text) {
 	print f ":" ln ": " kind ": " text
 }
 function hashcomment(text,   rest, m) {
-	if (text !~ /^# shellcheck / && text !~ /^# hadolint ignore=/) { emit("comment", text); return }
+	if (text !~ /^# shellcheck (disable|enable|source|shell|external-sources)=/ && text !~ /^# hadolint ignore=/) { emit("comment", text); return }
 	rest = substr(text, 2)
 	m = match(rest, /[ \t]#/)
 	if (m) emit("comment", substr(rest, m + 1))
@@ -241,6 +241,9 @@ cat <<-EOT
 # shellcheck disable=SC2016
 	# shellcheck source=script/local/_compose.sh
 echo x # shellcheck disable=SC2086
+# shellcheck enable=require-variable-braces
+# shellcheck shell=bash
+# shellcheck external-sources=true
 echo done
 EOF
 expect_scan clean.sh 0 "$TMP/clean.sh"
@@ -254,12 +257,15 @@ echo y;# after semicolon
 # shellcheck disable=SC2016 # reason after the directive
 	# shellcheck source=lib.sh # reason
 # hadolint tracks SHELL per stage
+# shellcheck publishes linux.x86_64 binaries
+# shellcheck disables nothing here
+# shellcheck severity=error
 awk '
 	# embedded
 	{ print }
 '
 EOF
-expect_scan dirty.sh 8 "$TMP/dirty.sh"
+expect_scan dirty.sh 11 "$TMP/dirty.sh"
 got=$(scan "$TMP/dirty.sh")
 [ "$(printf '%s\n' "$got" | grep -c ': comment: # reason')" -eq 2 ] || fail "self-check dirty.sh: reason after a directive not reported on its own"
 [ "$(count_kind "$got" embedded)" -eq 1 ] || fail "self-check dirty.sh: awk comment not labelled embedded"
