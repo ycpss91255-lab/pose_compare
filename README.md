@@ -111,7 +111,7 @@ node 由 pipeline_scheduler 指揮（v0.1.2 的模組契約與整合套件 `pipe
 1. 建 devel-test 映像（ROS 2 Humble、Rust、bats）。
 2. 在該映像跑 `test/bats/unit/`：repo 唯讀掛載，spec 把 workspace 複製到容器內的暫存目錄建置；cargo 離線執行（映像已先抓好 crate），`CARGO_TARGET_DIR` 指向容器內的 `/tmp/target`。
 3. 在 test-tools 映像跑 `test/bats/repo/`（justfile、CI workflow、`test/sh/` 的檢查）。
-4. 在 test-tools 映像跑 `test/bats/image/`：掛載目前 docker context 的 socket，建 Dockerfile 的 stage 再檢查；映像只在本機標記為 `ros_node-rs-spec:*`（可用 `RS_SPEC_REPO` 改），不推送。其中一個 spec 需要網路（crates.io）。
+4. 在 test-tools 映像跑 `test/bats/image/`：掛載目前 docker context 的 socket，建 Dockerfile 的 stage 再檢查；映像只在本機標記為 `pose_compare-spec:*`（可用 `RS_SPEC_REPO` 改），不推送。其中一個 spec 需要網路（crates.io）。
 
 `just test` 的額外參數交給 bats（例：`just test --filter gate`）；`just build` 的額外參數交給 `cargo build`（例：`just build --release`），輸出在 `target/`。
 
