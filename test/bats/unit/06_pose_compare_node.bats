@@ -1,22 +1,4 @@
 #!/usr/bin/env bats
-# pose_compare#2: the node pose_compare, built and started.
-#
-# Structure under test:
-#   - node `pose_compare`: the bin target of the ros crate (ros/src/main.rs,
-#     Cargo package pose_compare_ros). It subscribes ~/input/pose
-#     (vision_interfaces/msg/ObjectPoseArray) and publishes
-#     ~/output/comparison (vision_interfaces/msg/PoseComparisonArray).
-#     Message behaviour: 11_pose_compare_io.bats.
-#   - ROS package pose_compare_ros: ros/package.xml, built with colcon
-#     (colcon-ros-cargo), runnable as `ros2 run pose_compare_ros pose_compare`.
-#   - config/pose_compare.param.yaml, schema/pose_compare.schema.json and
-#     launch/pose_compare.launch.xml live at the repo root and are installed to
-#     share/pose_compare_ros/{config,schema,launch}/ (how is up to the
-#     implementation; only the result is checked).
-#
-# Build, node start/stop and topic helpers: node_helper.bash (the repo is
-# colcon-built once per container run from a writable copy; each node test
-# has its own ROS_DOMAIN_ID and stops the node in teardown).
 
 setup_file() {
   load test_helper
@@ -33,8 +15,6 @@ setup() {
 teardown() {
   node_teardown
 }
-
-# --- build and install -------------------------------------------------------
 
 @test "colcon builds the repo: ROS package pose_compare_ros with executable pose_compare" {
   require_build
@@ -77,8 +57,6 @@ sys.exit("no package pose_compare_ros")
   done
 }
 
-# --- running node ------------------------------------------------------------
-
 @test "ros2 launch (namespace /t): /t/pose_compare subscribes input/pose, publishes output/comparison" {
   start_launch
   wait_for_endpoints
@@ -110,7 +88,6 @@ sys.exit("no package pose_compare_ros")
   require_build
   local params names
   params="$(repo_params)"
-  # Every parameter the repo file sets (dotted names); the log must name one.
   names="$(python3 -c '
 import sys, yaml
 def walk(d, pre):
@@ -209,11 +186,6 @@ expect_start_failure() {
   expect_start_failure "scheduler.input_buffer 0" scheduler.input_buffer \
     --params-file "${params}" -p scheduler.input_buffer:=0
 }
-
-# --- repo param file vs schema (gate) -----------------------------------------
-# In this suite, not test/bats/repo: param_schema.sh needs PyYAML and
-# jsonschema, which the devel-test image has and the test-tools image lacks.
-# The parameter and schema contents: 12_pose_compare_params.bats.
 
 @test "repo root has config/pose_compare.param.yaml and schema/pose_compare.schema.json" {
   [ -f "${RS_SRC}/config/pose_compare.param.yaml" ] || { echo "missing config/pose_compare.param.yaml"; false; }

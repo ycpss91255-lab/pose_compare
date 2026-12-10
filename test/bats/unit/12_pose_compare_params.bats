@@ -1,18 +1,4 @@
 #!/usr/bin/env bats
-# pose_compare#2: the repo param file config/pose_compare.param.yaml and its
-# schema schema/pose_compare.schema.json (doc/node-spec.md, "參數").
-#
-#   topics.input.pose:         ~/input/pose
-#   topics.output.comparison:  ~/output/comparison
-#   qos.{input.pose,output.comparison}.*: reliable, volatile, keep_last, 10
-#                              (between processing stages)
-#   target.enabled:            false   -- no target: every request FAILED
-#   target.position.{x,y,z}:   numbers (metres, camera frame); used only
-#                              when target.enabled is true
-#
-# The schema requires every parameter and rejects unknown ones. QoS value
-# rules are checked in 07_param_layers_qos.bats. In this suite because
-# param_schema.sh needs PyYAML and jsonschema (devel-test image).
 
 setup() {
   load test_helper
@@ -26,7 +12,6 @@ require_files() {
   [ -f "${SCHEMA}" ] || { echo "missing schema/pose_compare.schema.json"; return 1; }
 }
 
-# param_get <dotted.name>: the repo file's value as JSON (fails if absent).
 param_get() {
   python3 -c '
 import json, sys, yaml
@@ -37,8 +22,6 @@ print(json.dumps(v))
 ' "${REPO_CONFIG}" "$1"
 }
 
-# variant <out> <dotted.name> [<yaml value>]: a copy of the repo file with
-# one parameter set to the value, or removed when no value is given.
 variant() {
   python3 -c '
 import sys, yaml
@@ -55,14 +38,11 @@ yaml.safe_dump(d, open(sys.argv[2], "w"))
 ' "${REPO_CONFIG}" "$@"
 }
 
-# schema_check <param file>: run param_schema.sh against the repo schema.
 schema_check() {
   run "${PS}" "$1" "${SCHEMA}"
   echo "exit=${status}"
   echo "${output}"
 }
-
-# --- repo param file ---------------------------------------------------------------
 
 @test "repo param file: topics.input.pose = ~/input/pose, topics.output.comparison = ~/output/comparison" {
   require_files
@@ -111,8 +91,6 @@ print(" ".join(sorted(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"
   [ "${keys}" = "qos scheduler target topics" ]
 }
 
-# --- schema ---------------------------------------------------------------------------
-
 @test "the repo param file passes the schema" {
   require_files
   schema_check "${REPO_CONFIG}"
@@ -127,8 +105,6 @@ print(" ".join(sorted(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"
     variant "${f}" "${p}"
     schema_check "${f}"
     [ "${status}" -eq 1 ] || { echo "accepted without ${p}"; return 1; }
-    # A missing key is reported at its parent's path:
-    # "<file>: /**.ros__parameters.<parent>: '<key>' is a required property".
     grep -qF "/**.ros__parameters.${p%.*}: '${p##*.}' is a required property" <<<"${output}" ||
       { echo "does not report ${p} as a required property at ${p%.*}"; return 1; }
   done

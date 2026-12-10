@@ -1,14 +1,4 @@
 #!/usr/bin/env bats
-# pose_compare#2: module.toml declares the node's ports for the scheduler
-# (pipeline_scheduler module contract, doc/contract.md section 2):
-#   [module] name = pose_compare
-#   [[inputs]]  port = pose        type = vision_interfaces/msg/ObjectPoseArray
-#   [[outputs]] port = comparison  type = vision_interfaces/msg/PoseComparisonArray
-# Rules checked here (the contract crate's parse rules): known keys only,
-# names non-empty, types `<pkg>/msg/<Type>`, no port name shared between
-# inputs and outputs (G8). The ports must match the param file:
-# topics.<dir>.<port> = ~/<dir>/<port> and qos.<dir>.<port>, and the param
-# file has no other port. Test-tools image (yq), repo mounted read-only.
 
 setup() {
   load test_helper
@@ -20,7 +10,6 @@ require_module_toml() {
   [ -f "${MT}" ] || { echo "missing module.toml"; return 1; }
 }
 
-# ports <inputs|outputs>: "<port> <type>" per declared port.
 ports() {
   yq -p toml -oy "(.$1 // []) | .[] | .port + \" \" + .type" "${MT}"
 }

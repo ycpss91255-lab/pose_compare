@@ -1,17 +1,10 @@
 #!/usr/bin/env bats
-# pose_compare#2: the repo and node names follow the template's
-# "從範本建立 node repo" steps 2 and 3. Repo (image) name and node name
-# are both pose_compare; the ROS package is pose_compare_ros. Test-tools image
-# (yq), repo mounted read-only. The installed result is checked in
-# test/bats/unit/06_pose_compare_node.bats.
 
 NODE=pose_compare
 
 setup() {
   load test_helper
 }
-
-# --- repo name: image and CI ---------------------------------------------------
 
 @test "setup.toml pins the image name: first [[image.rules]] rule is string:pose_compare" {
   local rule
@@ -45,8 +38,6 @@ setup() {
   [ "${n}" -gt 0 ] || { echo "no job sets with.archive_name_prefix"; false; }
   [ -z "${bad}" ] || { echo "archive_name_prefix not ${NODE}:${bad}"; false; }
 }
-
-# --- node name: bin, config, schema, launch --------------------------------------
 
 @test "ros/Cargo.toml: bin target pose_compare at src/main.rs, no bin ros_node" {
   local bins
