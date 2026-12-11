@@ -67,3 +67,40 @@ gate_workflows() {
            )' "${f}"
   done
 }
+
+gate_job='.jobs | to_entries | map(select((.value.name // .key) == "gate")) | .[0].value'
+fmt_steps='.steps | map(select((.run // "") | split("\n") | any_c(. == "just lint fmt")))'
+
+@test "the gate job runs the fmt check via 'just lint fmt'" {
+  run gate_workflows
+  [ -n "${output}" ]
+  local f
+  for f in ${output}; do
+    yq -e "${gate_job} | ${fmt_steps} | length == 1" "${f}"
+  done
+}
+
+@test "a failing fmt step fails the gate (no continue-on-error, no if bypass)" {
+  run gate_workflows
+  [ -n "${output}" ]
+  local f
+  for f in ${output}; do
+    yq -e "${gate_job} | has(\"continue-on-error\") | not" "${f}"
+    yq -e "${gate_job} | ${fmt_steps} | length > 0" "${f}"
+    yq -e "${gate_job} | ${fmt_steps} | all_c((has(\"if\") | not) and ((.[\"continue-on-error\"] // false) == false))" "${f}"
+  done
+}
+
+@test "the fmt step runs after just is installed" {
+  run gate_workflows
+  [ -n "${output}" ]
+  local f fmt_idx install_idx
+  for f in ${output}; do
+    fmt_idx="$(yq "${gate_job} | .steps | to_entries | map(select((.value.run // \"\") | split(\"\n\") | any_c(. == \"just lint fmt\"))) | .[0].key" "${f}")"
+    install_idx="$(yq "${gate_job} | .steps | to_entries | map(select((.value.run // \"\") | contains(\"install-just.sh\"))) | .[0].key" "${f}")"
+    echo "fmt step index: ${fmt_idx}, install-just step index: ${install_idx}"
+    [[ "${fmt_idx}" =~ ^[0-9]+$ ]]
+    [[ "${install_idx}" =~ ^[0-9]+$ ]]
+    [ "${fmt_idx}" -gt "${install_idx}" ]
+  done
+}

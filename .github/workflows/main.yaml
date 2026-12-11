@@ -72,5 +72,8 @@ jobs:
           JUST_VERSION: ${{ steps.just-pin.outputs.version }}
         run: ./.base/script/ci/install-just.sh "${JUST_VERSION}"
 
+      - name: just lint fmt
+        run: just lint fmt
+
       - name: just test
         run: just test

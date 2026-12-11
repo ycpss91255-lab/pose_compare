@@ -27,3 +27,15 @@ setup() {
   echo "recipes: ${output}"
   [[ $'\n'"${output}"$'\n' == *$'\n'build$'\n'* ]]
 }
+
+@test "just lint accepts a 'fmt' check name" {
+  run just --justfile "${RS_SRC}/justfile" --working-directory "${RS_SRC}" --dry-run lint fmt
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+}
+
+@test "just lint still runs with no args" {
+  run just --justfile "${RS_SRC}/justfile" --working-directory "${RS_SRC}" --dry-run lint
+  echo "${output}"
+  [ "${status}" -eq 0 ]
+}
