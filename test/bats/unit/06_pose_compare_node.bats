@@ -187,6 +187,20 @@ expect_start_failure() {
     --params-file "${params}" -p scheduler.input_buffer:=0
 }
 
+@test "ros2 run with a non-finite target.position.x/y/z via -p: fails naming it, whether target.enabled is true or false" {
+  require_build
+  local params en k v
+  params="$(repo_params)"
+  for en in true false; do
+    for k in x y z; do
+      for v in .nan .inf -.inf; do
+        expect_start_failure "target.enabled=${en} target.position.${k}=${v}" "target.position.${k}" \
+          --params-file "${params}" -p "target.enabled:=${en}" -p "target.position.${k}:=${v}" || return 1
+      done
+    done
+  done
+}
+
 @test "repo root has config/pose_compare.param.yaml and schema/pose_compare.schema.json" {
   [ -f "${RS_SRC}/config/pose_compare.param.yaml" ] || { echo "missing config/pose_compare.param.yaml"; false; }
   [ -f "${RS_SRC}/schema/pose_compare.schema.json" ] || { echo "missing schema/pose_compare.schema.json"; false; }
