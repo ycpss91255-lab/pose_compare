@@ -3,9 +3,10 @@
 test *args:
     ./script/local/test.sh "$@"
 
-[doc('cargo fmt --check + cargo clippy (warnings are errors) in the devel image.')]
-lint:
-    ./script/local/lint.sh
+[doc('Usage: just lint [fmt]  (no arg: cargo fmt --check + cargo clippy -D warnings; fmt: only cargo fmt --check) in the devel image.')]
+[positional-arguments]
+lint *args:
+    ./script/local/lint.sh "$@"
 
 [doc('Usage: just build [cargo build args...]')]
 [positional-arguments]
