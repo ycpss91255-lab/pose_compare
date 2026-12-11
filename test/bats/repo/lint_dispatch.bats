@@ -28,24 +28,22 @@ compose_calls() {
 
 @test "lint.sh with no args runs both fmt and clippy in the devel image" {
   run "${sandbox}/script/local/lint.sh"
+  echo "${output}"
   cat "${calls}"
   [ "${status}" -eq 0 ]
   grep -qx 'build devel' "${calls}"
   [ "$(compose_calls | wc -l)" -eq 1 ]
-  [[ "$(compose_calls)" == "compose devel ro -- "* ]]
-  [[ "$(compose_calls)" == *"${fmt_check}"* ]]
-  [[ "$(compose_calls)" == *"${clippy_check}"* ]]
+  [ "$(compose_calls)" = "compose devel ro -- ${fmt_check} && ${clippy_check}" ]
 }
 
 @test "lint.sh fmt runs only the fmt check" {
   run "${sandbox}/script/local/lint.sh" fmt
+  echo "${output}"
   cat "${calls}"
   [ "${status}" -eq 0 ]
   grep -qx 'build devel' "${calls}"
   [ "$(compose_calls | wc -l)" -eq 1 ]
-  [[ "$(compose_calls)" == "compose devel ro -- "* ]]
-  [[ "$(compose_calls)" == *"${fmt_check}"* ]]
-  [[ "$(compose_calls)" != *"cargo clippy"* ]]
+  [ "$(compose_calls)" = "compose devel ro -- ${fmt_check}" ]
 }
 
 @test "lint.sh clippy runs only the clippy check" {
@@ -55,9 +53,7 @@ compose_calls() {
   [ "${status}" -eq 0 ]
   grep -qx 'build devel' "${calls}"
   [ "$(compose_calls | wc -l)" -eq 1 ]
-  [[ "$(compose_calls)" == "compose devel ro -- "* ]]
-  [[ "$(compose_calls)" == *"${clippy_check}"* ]]
-  [[ "$(compose_calls)" != *"cargo fmt"* ]]
+  [ "$(compose_calls)" = "compose devel ro -- ${clippy_check}" ]
 }
 
 @test "lint.sh rejects an unknown check name with exit 2 and runs nothing" {
