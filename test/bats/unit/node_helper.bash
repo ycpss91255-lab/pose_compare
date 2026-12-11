@@ -173,6 +173,46 @@ wait_for_endpoints() {
   return 1
 }
 
+seen_node_info() {
+  local info="" start="${SECONDS}"
+  while ((SECONDS - start < 20)); do
+    if info="$(ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)" && [[ -n "${info}" ]]; then
+      echo "${info}"
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "node ${NODE} not seen in $((SECONDS - start)) s" >&2
+  return 1
+}
+
+topic_type_of() {
+  local type="" start="${SECONDS}"
+  while ((SECONDS - start < 20)); do
+    type="$(ros2 topic info --no-daemon "$1" 2>/dev/null | awk '/^Type:/ {print $2}')"
+    if [[ -n "${type}" ]]; then
+      echo "${type}"
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "topic $1 not seen in $((SECONDS - start)) s" >&2
+  return 1
+}
+
+seen_topic_type() {
+  local type="" start="${SECONDS}"
+  while ((SECONDS - start < 20)); do
+    if type="$(ros2 topic type --no-daemon "$1" 2>/dev/null)" && [[ -n "${type}" ]]; then
+      echo "${type}"
+      return 0
+    fi
+    sleep 0.5
+  done
+  echo "topic $1 not seen in $((SECONDS - start)) s" >&2
+  return 1
+}
+
 poses_msg() {
   python3 -c '
 import json, sys
