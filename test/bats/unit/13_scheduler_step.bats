@@ -234,21 +234,6 @@ announce() {
   run_probe "$(plan '{"wait_match": 30}' "{\"wiring\": $1}" '{"spin": 2}')"
 }
 
-hold_topics() {
-  local info="" end=$((SECONDS + 5)) n=0
-  while ((SECONDS < end)); do
-    info="$(ros2 node info --no-daemon --spin-time 0.5 "${NODE}" 2>/dev/null)" || true
-    if [[ "$(node_topics Subscribers "${info}")" != "$1" || "$(node_topics Publishers "${info}")" != "$2" ]]; then
-      echo "sample ${n}: want sub [$1] pub [$2]; info:"
-      echo "${info}"
-      return 1
-    fi
-    n=$((n + 1))
-  done
-  echo "topics unchanged over ${n} samples in 5 s"
-  [ "${n}" -ge 2 ]
-}
-
 wait_for_topics() {
   local info=""
   for _ in $(seq 1 20); do
