@@ -70,8 +70,8 @@ sys.exit("no package pose_compare_ros")
   start_launch
   wait_for_endpoints
   local in_t out_t
-  in_t="$(ros2 topic info --no-daemon "${IN_TOPIC}" | awk '/^Type:/ {print $2}')"
-  out_t="$(ros2 topic info --no-daemon "${OUT_TOPIC}" | awk '/^Type:/ {print $2}')"
+  in_t="$(topic_type_of "${IN_TOPIC}")"
+  out_t="$(topic_type_of "${OUT_TOPIC}")"
   echo "input type [${in_t}] output type [${out_t}]"
   [ "${in_t}" = "${IN_TYPE}" ]
   [ "${out_t}" = "${OUT_TYPE}" ]

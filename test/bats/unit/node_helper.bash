@@ -173,6 +173,18 @@ wait_for_endpoints() {
   return 1
 }
 
+seen_node_info() {
+  ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null
+}
+
+topic_type_of() {
+  ros2 topic info --no-daemon "$1" | awk '/^Type:/ {print $2}'
+}
+
+seen_topic_type() {
+  ros2 topic type --no-daemon "$1"
+}
+
 poses_msg() {
   python3 -c '
 import json, sys

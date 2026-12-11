@@ -51,7 +51,7 @@ show() {
   start_target
   wait_for_endpoints
   local info subs pubs
-  info="$(ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)"
+  info="$(seen_node_info)"
   subs="$(node_topics_all Subscribers "${info}")"
   pubs="$(node_topics_all Publishers "${info}")"
   echo "subscribers: ${subs//$'\n'/ }"
@@ -69,7 +69,7 @@ show() {
   local t
   for t in step_command:pipeline_scheduler_msgs/msg/StepCommand \
     wiring:pipeline_scheduler_msgs/msg/Wiring step_status:pipeline_scheduler_msgs/msg/StepStatus; do
-    run ros2 topic type --no-daemon "${SCHED_NODE}/${t%%:*}"
+    run seen_topic_type "${SCHED_NODE}/${t%%:*}"
     echo "${SCHED_NODE}/${t%%:*}: ${output}"
     [ "${output}" = "${t#*:}" ] || return 1
   done
