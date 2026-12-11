@@ -1,5 +1,5 @@
 use pose_compare_core::{compare, CompareConfig, Position};
-use pose_compare_ros::convert::{compare_array, RequestError};
+use pose_compare_ros::convert::{compare_array, RequestError, Skipped};
 use ros_env::builtin_interfaces::msg::Time;
 use ros_env::geometry_msgs::msg::{Point, Pose, Quaternion, Vector3};
 use ros_env::vision_interfaces::msg::{ObjectPose, ObjectPoseArray, RequestHeader};
@@ -182,4 +182,117 @@ fn failure_text_names_the_reason() {
     assert!(no_target.contains("target"), "NoTarget text: {no_target}");
     assert!(no_items.contains("pose"), "NoItems text: {no_items}");
     assert_ne!(no_target, no_items);
+}
+
+fn ids(out: &ros_env::vision_interfaces::msg::PoseComparisonArray) -> Vec<(String, u32)> {
+    out.comparisons
+        .iter()
+        .map(|c| (c.prompt_name.to_string(), c.instance_id))
+        .collect()
+}
+
+fn skipped(index: usize, prompt_name: &str, instance_id: u32) -> Skipped {
+    Skipped {
+        index,
+        prompt_name: prompt_name.into(),
+        instance_id,
+    }
+}
+
+#[test]
+fn non_finite_item_is_skipped_others_kept_in_order() {
+    let out = compare_array(
+        &request(
+            "r-nf",
+            vec![
+                pose("a", 3, 1.5, 0.25, 2.0),
+                pose("b", 4, f64::NAN, 0.25, 2.0),
+                pose("a", 7, -0.5, 0.0, 0.75),
+            ],
+        ),
+        &target(0.5, 0.25, 1.0),
+    )
+    .expect("finite items remain");
+    assert_eq!(ids(&out), vec![("a".to_string(), 3), ("a".to_string(), 7)]);
+}
+
+#[test]
+fn nan_inf_and_neg_inf_on_each_axis_are_skipped() {
+    let bad = [f64::NAN, f64::INFINITY, f64::NEG_INFINITY];
+    for (axis, v) in (0..3).flat_map(|a| bad.iter().map(move |v| (a, *v))) {
+        let mut xyz = [1.0, 2.0, 3.0];
+        xyz[axis] = v;
+        let out = compare_array(
+            &request(
+                "r-axis",
+                vec![
+                    pose("bad", 1, xyz[0], xyz[1], xyz[2]),
+                    pose("good", 2, 1.0, 2.0, 3.0),
+                ],
+            ),
+            &target(0.0, 0.0, 0.0),
+        )
+        .expect("finite items remain");
+        assert_eq!(
+            ids(&out),
+            vec![("good".to_string(), 2)],
+            "axis {axis} value {v}"
+        );
+    }
+}
+
+#[test]
+fn finite_items_unchanged_when_another_is_skipped() {
+    let cfg = target(0.5, 0.25, 1.0);
+    let clean = compare_array(&request("r-c", three_poses()), &cfg).expect("ok");
+    let mut mixed_poses = three_poses();
+    mixed_poses.insert(1, pose("x", 9, 0.0, f64::INFINITY, 0.0));
+    let mixed = compare_array(&request("r-c", mixed_poses), &cfg).expect("ok");
+    assert_eq!(mixed.comparisons, clean.comparisons);
+}
+
+#[test]
+fn finite_input_output_is_unchanged_header_included() {
+    let msg = request("r-same", three_poses());
+    let out = compare_array(&msg, &target(0.5, 0.25, 1.0)).expect("ok");
+    assert_eq!(out.header, msg.header);
+    assert_eq!(out.comparisons.len(), 3);
+}
+
+#[test]
+fn all_non_finite_is_all_skipped_error_listing_items_in_order() {
+    let err = compare_array(
+        &request(
+            "r-all",
+            vec![
+                pose("a", 3, f64::NAN, 0.0, 0.0),
+                pose("b", 5, 0.0, 0.0, f64::NEG_INFINITY),
+            ],
+        ),
+        &target(0.0, 0.0, 1.0),
+    )
+    .unwrap_err();
+    assert_eq!(
+        err,
+        RequestError::AllNonFinite(vec![skipped(0, "a", 3), skipped(1, "b", 5)])
+    );
+}
+
+#[test]
+fn no_target_is_still_checked_first_with_non_finite() {
+    let err = compare_array(
+        &request("r-nt-nf", vec![pose("a", 3, f64::NAN, 0.0, 0.0)]),
+        &no_target(),
+    )
+    .unwrap_err();
+    assert_eq!(err, RequestError::NoTarget);
+}
+
+#[test]
+fn all_skipped_text_is_all_n_items_failed_listing_each_item() {
+    let text = RequestError::AllNonFinite(vec![skipped(0, "a", 3), skipped(1, "b", 5)]).to_string();
+    assert_eq!(
+        text,
+        "all 2 items failed: prompt_name=a instance_id=3 (non-finite position), prompt_name=b instance_id=5 (non-finite position)"
+    );
 }

@@ -298,3 +298,67 @@ wait_for_topics() {
   [ "$(states_of r-p-1)" = "${ST_STARTED} ${ST_DONE}" ]
   [ "$(outputs_of r-p-1 | grep -c .)" -eq 1 ]
 }
+
+@test "ONCE with a non-finite item: output of the finite items only, DONE detail input/pose: skipped: naming it" {
+  start_target
+  wait_for_endpoints
+  once r-nf-1 "$(poses_msg r-nf-1 cup:3:1.5:0.25:2.0 box:8:nan:0.25:2.0 cup:5:0.5:1.25:1.0)"
+  show
+  [ "$(states_of r-nf-1)" = "${ST_STARTED} ${ST_DONE}" ]
+  [ "$(outputs_of r-nf-1 | grep -c .)" -eq 1 ]
+  RECEIVED="$(outputs_of r-nf-1)"
+  [ "$(received_get '[(c["prompt_name"], c["instance_id"]) for c in m["comparisons"]] == [("cup", 3), ("cup", 5)]')" = True ]
+  local d
+  d="$(detail_of r-nf-1 "${ST_DONE}")"
+  echo "detail=[${d}]"
+  [ "${d}" = "input/pose: skipped: prompt_name=box instance_id=8 (non-finite position)" ]
+}
+
+@test "ONCE, every item non-finite: no output, FAILED detail input/pose: all <n> items failed: listing them" {
+  start_target
+  wait_for_endpoints
+  once r-nf-2 "$(poses_msg r-nf-2 box:8:inf:0.0:0.0 bag:9:0.0:0.0:-inf)"
+  show
+  [ "$(states_of r-nf-2)" = "${ST_STARTED} ${ST_FAILED}" ]
+  [ "$(output_count)" -eq 0 ]
+  local d
+  d="$(detail_of r-nf-2 "${ST_FAILED}")"
+  echo "detail=[${d}]"
+  [ "${d}" = "input/pose: all 2 items failed: prompt_name=box instance_id=8 (non-finite position), prompt_name=bag instance_id=9 (non-finite position)" ]
+}
+
+@test "CONTINUOUS with a non-finite item: output of the finite items and a WARN input/pose: request <id>: skipped:" {
+  start_rosout
+  start_target
+  wait_for_endpoints
+  run_probe "$(plan '{"wait_match": 30}' "$(act_command r-cont-nf "${MODE_CONTINUOUS}")" '{"spin": 0.5}' \
+    "$(act_publish "$(poses_msg r-cnf-1 cup:3:1.5:0.25:2.0 box:8:nan:0.0:0.0)")" \
+    '{"until_outputs": 1, "timeout": 10}' \
+    "$(act_command r-cont-nf "${MODE_STOP}")" \
+    '{"until_status": {"request_id": "r-cont-nf", "states": [2]}, "timeout": 10}')"
+  show
+  [ "$(states_of r-cont-nf)" = "${ST_STARTED} ${ST_DONE}" ]
+  [ -z "$(statuses_of r-cnf-1)" ]
+  [ "$(outputs_of r-cnf-1 | grep -c .)" -eq 1 ]
+  RECEIVED="$(outputs_of r-cnf-1)"
+  [ "$(received_get '[(c["prompt_name"], c["instance_id"]) for c in m["comparisons"]] == [("cup", 3)]')" = True ]
+  wait_for_record "${ROS_WARN}" "input/pose: request r-cnf-1: skipped: prompt_name=box instance_id=8 (non-finite position)" ||
+    { echo "no WARN for the skipped item"; rosout_records 0; false; }
+}
+
+@test "CONTINUOUS, every item non-finite: no output, a WARN naming input/pose, the request and the items" {
+  start_rosout
+  start_target
+  wait_for_endpoints
+  run_probe "$(plan '{"wait_match": 30}' "$(act_command r-cont-nf2 "${MODE_CONTINUOUS}")" '{"spin": 0.5}' \
+    "$(act_publish "$(poses_msg r-cnf-2 box:8:nan:0.0:0.0 bag:9:0.0:inf:0.0)")" '{"spin": 2}' \
+    "$(act_command r-cont-nf2 "${MODE_STOP}")" \
+    '{"until_status": {"request_id": "r-cont-nf2", "states": [2]}, "timeout": 10}')"
+  show
+  [ "$(states_of r-cont-nf2)" = "${ST_STARTED} ${ST_DONE}" ]
+  [ -z "$(statuses_of r-cnf-2)" ]
+  [ "$(output_count)" -eq 0 ]
+  wait_for_record "${ROS_WARN}" input/pose r-cnf-2 \
+    "all 2 items failed: prompt_name=box instance_id=8 (non-finite position)" ||
+    { echo "no WARN for the all-skipped request"; rosout_records 0; false; }
+}
