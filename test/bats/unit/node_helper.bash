@@ -359,3 +359,21 @@ wait_for_record() {
   done
   return 1
 }
+
+hold_topics() {
+  local info="" start="${SECONDS}" n=0 tries=0 unit="samples"
+  while ((SECONDS - start < 5 || (n < 2 && SECONDS - start < 25))); do
+    tries=$((tries + 1))
+    info="$(ros2 node info --no-daemon --spin-time 0.5 "${NODE}" 2>/dev/null)" || continue
+    [[ -n "${info}" ]] || continue
+    if [[ "$(node_topics Subscribers "${info}")" != "$1" || "$(node_topics Publishers "${info}")" != "$2" ]]; then
+      echo "sample ${tries} (valid ${n}): want sub [$1] pub [$2]; info:"
+      echo "${info}"
+      return 1
+    fi
+    n=$((n + 1))
+  done
+  if ((n == 1)); then unit="sample"; fi
+  echo "topics unchanged over ${n} valid ${unit} (${tries} tries) in $((SECONDS - start)) s"
+  [ "${n}" -ge 2 ]
+}
