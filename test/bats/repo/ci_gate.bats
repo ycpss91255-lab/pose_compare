@@ -104,3 +104,39 @@ fmt_steps='.steps | map(select((.run // "") | split("\n") | any_c(. == "just lin
     [ "${fmt_idx}" -gt "${install_idx}" ]
   done
 }
+
+clippy_steps='.steps | map(select((.run // "") | split("\n") | any_c(. == "just lint clippy")))'
+
+@test "the gate job runs the clippy check via 'just lint clippy'" {
+  run gate_workflows
+  [ -n "${output}" ]
+  local f
+  for f in ${output}; do
+    yq -e "${gate_job} | ${clippy_steps} | length == 1" "${f}"
+  done
+}
+
+@test "a failing clippy step fails the gate (no continue-on-error, no if bypass)" {
+  run gate_workflows
+  [ -n "${output}" ]
+  local f
+  for f in ${output}; do
+    yq -e "${gate_job} | has(\"continue-on-error\") | not" "${f}"
+    yq -e "${gate_job} | ${clippy_steps} | length > 0" "${f}"
+    yq -e "${gate_job} | ${clippy_steps} | all_c((has(\"if\") | not) and ((.[\"continue-on-error\"] // false) == false))" "${f}"
+  done
+}
+
+@test "the clippy step runs after the fmt step" {
+  run gate_workflows
+  [ -n "${output}" ]
+  local f fmt_idx clippy_idx
+  for f in ${output}; do
+    fmt_idx="$(yq "${gate_job} | .steps | to_entries | map(select((.value.run // \"\") | split(\"\n\") | any_c(. == \"just lint fmt\"))) | .[0].key" "${f}")"
+    clippy_idx="$(yq "${gate_job} | .steps | to_entries | map(select((.value.run // \"\") | split(\"\n\") | any_c(. == \"just lint clippy\"))) | .[0].key" "${f}")"
+    echo "fmt step index: ${fmt_idx}, clippy step index: ${clippy_idx}"
+    [[ "${fmt_idx}" =~ ^[0-9]+$ ]]
+    [[ "${clippy_idx}" =~ ^[0-9]+$ ]]
+    [ "${clippy_idx}" -gt "${fmt_idx}" ]
+  done
+}

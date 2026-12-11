@@ -3,7 +3,7 @@
 test *args:
     ./script/local/test.sh "$@"
 
-[doc('Usage: just lint [fmt]  (no arg: cargo fmt --check + cargo clippy -D warnings; fmt: only cargo fmt --check) in the devel image.')]
+[doc('Usage: just lint [fmt|clippy]  (no arg: cargo fmt --check + cargo clippy -D warnings; fmt: only cargo fmt --check; clippy: only cargo clippy -D warnings) in the devel image.')]
 [positional-arguments]
 lint *args:
     ./script/local/lint.sh "$@"
