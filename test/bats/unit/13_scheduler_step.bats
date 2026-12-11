@@ -358,6 +358,7 @@ wait_for_topics() {
   [ "$(states_of r-cont-nf2)" = "${ST_STARTED} ${ST_DONE}" ]
   [ -z "$(statuses_of r-cnf-2)" ]
   [ "$(output_count)" -eq 0 ]
-  wait_for_record "${ROS_WARN}" input/pose r-cnf-2 "all 2 items failed" "instance_id=8" "instance_id=9" ||
+  wait_for_record "${ROS_WARN}" input/pose r-cnf-2 \
+    "all 2 items failed: prompt_name=box instance_id=8 (non-finite position)" ||
     { echo "no WARN for the all-skipped request"; rosout_records 0; false; }
 }

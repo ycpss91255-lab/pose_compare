@@ -152,7 +152,10 @@ fn skipped_item_is_done_with_detail_prefixed_input_pose() {
         StepOutcome::DoneWith(out, detail) => {
             assert_eq!(ids(&out), vec![("cup".to_string(), 3)]);
             assert!(detail.starts_with("input/pose: skipped: "), "{detail:?}");
-            at(&detail, "prompt_name=box instance_id=8 (non-finite position)");
+            at(
+                &detail,
+                "prompt_name=box instance_id=8 (non-finite position)",
+            );
             assert!(!detail.contains("instance_id=3"), "{detail:?}");
         }
         other => panic!("want DoneWith, got {other:?}"),
@@ -205,8 +208,14 @@ fn all_skipped_is_failed_prefixed_input_pose_listing_items() {
                 reason.starts_with("input/pose: all 2 items failed: "),
                 "{reason:?}"
             );
-            let first = at(&reason, "prompt_name=box instance_id=8 (non-finite position)");
-            let second = at(&reason, "prompt_name=bag instance_id=9 (non-finite position)");
+            let first = at(
+                &reason,
+                "prompt_name=box instance_id=8 (non-finite position)",
+            );
+            let second = at(
+                &reason,
+                "prompt_name=bag instance_id=9 (non-finite position)",
+            );
             assert!(first < second, "{reason:?}");
         }
         other => panic!("want Failed, got {other:?}"),
