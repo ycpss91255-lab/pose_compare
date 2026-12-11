@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use pipeline_scheduler_step::ros::{ContinuousStart, OutputPort, StepNode, StepRequest};
 use pose_compare_ros::convert::{handle, Outcome, RequestError};
+use pose_compare_ros::params::finite;
 use pose_compare_ros::pose_compare_core::{CompareConfig, Position};
 use pose_compare_ros::qos::PortQos;
 use pose_compare_ros::rclrs::*;
@@ -71,12 +72,16 @@ struct Target {
 
 impl Target {
     fn declare(node: &Node) -> Result<Self, String> {
-        Ok(Self {
+        let target = Self {
             enabled: mandatory(node, TARGET_ENABLED_PARAM)?,
             x: mandatory(node, TARGET_X_PARAM)?,
             y: mandatory(node, TARGET_Y_PARAM)?,
             z: mandatory(node, TARGET_Z_PARAM)?,
-        })
+        };
+        finite(TARGET_X_PARAM, target.x.get())?;
+        finite(TARGET_Y_PARAM, target.y.get())?;
+        finite(TARGET_Z_PARAM, target.z.get())?;
+        Ok(target)
     }
 
     fn config(&self) -> CompareConfig {
