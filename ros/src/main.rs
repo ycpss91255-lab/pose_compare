@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use pipeline_scheduler_step::ros::{ContinuousStart, OutputPort, StepNode, StepRequest};
-use pose_compare_ros::convert::{handle, Outcome, RequestError};
+use pose_compare_ros::convert::{describe, handle, Outcome, RequestError, Skipped};
 use pose_compare_ros::pose_compare_core::{CompareConfig, Position};
 use pose_compare_ros::qos::PortQos;
 use pose_compare_ros::rclrs::*;
@@ -133,9 +133,14 @@ fn create_endpoints(
                     return;
                 }
                 match handle(&msg, &config) {
-                    Outcome::Publish(out) => publish(&publisher, out, &logger),
+                    Outcome::Publish { out, skipped } => {
+                        if !skipped.is_empty() {
+                            log_skipped(&logger, &msg.header.request_id.to_string(), &skipped);
+                        }
+                        publish(&publisher, out, &logger)
+                    }
                     Outcome::Failed { request_id, reason } => {
-                        log_failed(&logger, &request_id, reason)
+                        log_failed(&logger, &request_id, &reason)
                     }
                 }
             },
@@ -149,11 +154,15 @@ fn create_endpoints(
         };
         let outcome = handle(&msg, &config);
         if let Outcome::Failed { request_id, reason } = &outcome {
-            log_failed(&logger, request_id, *reason);
+            log_failed(&logger, request_id, reason);
         }
         match step_outcome(outcome) {
             StepOutcome::Done(out) => match publisher.publish(out) {
                 Ok(()) => req.done(),
+                Err(e) => req.failed(&format!("output/{OUTPUT_PORT}: publish failed: {e}")),
+            },
+            StepOutcome::DoneWith(out, detail) => match publisher.publish(out) {
+                Ok(()) => req.done_with(&detail),
                 Err(e) => req.failed(&format!("output/{OUTPUT_PORT}: publish failed: {e}")),
             },
             StepOutcome::Failed(reason) => req.failed(&reason),
@@ -178,7 +187,15 @@ fn publish(publisher: &OutputPort<PoseComparisonArray>, out: PoseComparisonArray
     }
 }
 
-fn log_failed(logger: &Logger, request_id: &str, reason: RequestError) {
+fn log_skipped(logger: &Logger, request_id: &str, skipped: &[Skipped]) {
+    log_warn!(
+        logger.throttle(Duration::from_secs(1)),
+        "input/{INPUT_PORT}: request {request_id}: skipped: {}",
+        describe(skipped)
+    );
+}
+
+fn log_failed(logger: &Logger, request_id: &str, reason: &RequestError) {
     log_warn!(
         logger.throttle(Duration::from_secs(1)),
         "input/{INPUT_PORT}: request {request_id} FAILED: {reason}"
