@@ -57,6 +57,14 @@ where
     out
 }
 
+pub fn finite(name: &str, value: f64) -> Result<f64, String> {
+    if value.is_finite() {
+        Ok(value)
+    } else {
+        Err(format!("parameter '{name}': {value} is not finite"))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
