@@ -126,3 +126,89 @@ fn a_failed_reason_is_never_empty() {
         }
     }
 }
+
+fn ids(out: &ros_env::vision_interfaces::msg::PoseComparisonArray) -> Vec<(String, u32)> {
+    out.comparisons
+        .iter()
+        .map(|c| (c.prompt_name.to_string(), c.instance_id))
+        .collect()
+}
+
+fn at(text: &str, needle: &str) -> usize {
+    text.find(needle)
+        .unwrap_or_else(|| panic!("{needle:?} not in {text:?}"))
+}
+
+#[test]
+fn skipped_item_is_done_with_detail_prefixed_input_pose() {
+    let msg = request(
+        "r-s",
+        vec![
+            pose("cup", 3, 1.5, 0.25, 2.0),
+            pose("box", 8, f64::NAN, 0.25, 2.0),
+        ],
+    );
+    match outcome(&msg, &target()) {
+        StepOutcome::DoneWith(out, detail) => {
+            assert_eq!(ids(&out), vec![("cup".to_string(), 3)]);
+            assert!(detail.starts_with("input/pose: skipped: "), "{detail:?}");
+            at(&detail, "prompt_name=box instance_id=8 (non-finite position)");
+            assert!(!detail.contains("instance_id=3"), "{detail:?}");
+        }
+        other => panic!("want DoneWith, got {other:?}"),
+    }
+}
+
+#[test]
+fn done_with_lists_every_skipped_item_in_order() {
+    let msg = request(
+        "r-s2",
+        vec![
+            pose("box", 8, 0.0, f64::INFINITY, 0.0),
+            pose("cup", 3, 1.5, 0.25, 2.0),
+            pose("bag", 9, 0.0, 0.0, f64::NEG_INFINITY),
+        ],
+    );
+    match outcome(&msg, &target()) {
+        StepOutcome::DoneWith(_, detail) => assert_eq!(
+            detail,
+            "input/pose: skipped: prompt_name=box instance_id=8 (non-finite position), prompt_name=bag instance_id=9 (non-finite position)"
+        ),
+        other => panic!("want DoneWith, got {other:?}"),
+    }
+}
+
+#[test]
+fn all_finite_is_done_without_detail() {
+    let msg = request(
+        "r-f",
+        vec![pose("a", 3, 1.5, 0.25, 2.0), pose("b", 4, 0.5, 1.25, 1.0)],
+    );
+    assert!(
+        matches!(outcome(&msg, &target()), StepOutcome::Done(_)),
+        "want Done"
+    );
+}
+
+#[test]
+fn all_skipped_is_failed_prefixed_input_pose_listing_items() {
+    let msg = request(
+        "r-all",
+        vec![
+            pose("box", 8, f64::NAN, 0.0, 0.0),
+            pose("bag", 9, 0.0, f64::NAN, 0.0),
+        ],
+    );
+    match outcome(&msg, &target()) {
+        StepOutcome::Failed(reason) => {
+            assert!(
+                reason.starts_with("input/pose: all 2 items failed: "),
+                "{reason:?}"
+            );
+            let first = at(&reason, "prompt_name=box instance_id=8 (non-finite position)");
+            let second = at(&reason, "prompt_name=bag instance_id=9 (non-finite position)");
+            assert!(first < second, "{reason:?}");
+        }
+        other => panic!("want Failed, got {other:?}"),
+    }
+}
