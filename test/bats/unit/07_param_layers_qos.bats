@@ -28,6 +28,7 @@ setup() {
 
 teardown() {
   node_teardown
+  rs_hanging_ros2_stop
 }
 
 param_get() {
@@ -79,7 +80,7 @@ endpoint_qos() {
       cat "${NODE_LOG}" >&2
       return 1
     fi
-    info="$(ros2 topic info -v --no-daemon "${topic}" 2>/dev/null)" || true
+    info="$(timeout --kill-after=2 10 ros2 topic info -v --no-daemon "${topic}" 2>/dev/null)" || true
     got="$(awk -v kind="${kind}" '
       function flush() {
         if (name == "pose_compare" && ns == "/t" && type == kind) print rel, dur
@@ -102,6 +103,17 @@ endpoint_qos() {
   echo "${info}" >&2
   cat "${NODE_LOG}" >&2
   return 1
+}
+
+@test "endpoint_qos: returns in time when ros2 never ends" {
+  rs_hanging_ros2 "Node name: pose_compare" "Node namespace: /t" "Topic type: ${IN_TYPE}" "Endpoint type: SUBSCRIPTION" "QoS profile:" "  Reliability: RELIABLE" "  Durability: VOLATILE"
+  sleep 300 &
+  NODE_PID=$!
+  : >"${NODE_LOG}"
+  export NODE_PID NODE_LOG IN_TOPIC
+  export -f endpoint_qos
+  rs_run_past_hanging_ros2 'endpoint_qos "${IN_TOPIC}" SUBSCRIPTION'
+  [ "${lines[-1]}" = "RELIABLE VOLATILE" ]
 }
 
 expect_qos() {

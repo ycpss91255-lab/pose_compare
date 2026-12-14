@@ -28,6 +28,7 @@ teardown() {
     done
     kill -KILL "${PROBE_PID}" 2>/dev/null || true
   fi
+  rs_hanging_ros2_stop
   wait 2>/dev/null || true
 }
 
@@ -75,7 +76,7 @@ wait_for_endpoints() {
       cat "${PROBE_LOG}"
       return 1
     fi
-    info="$(ros2 node info --no-daemon --spin-time 1 "${PROBE_NODE}" 2>/dev/null)" || true
+    info="$(timeout --kill-after=2 10 ros2 node info --no-daemon --spin-time 1 "${PROBE_NODE}" 2>/dev/null)" || true
     SUBS="$(node_topics Subscribers "${info}")"
     PUBS="$(node_topics Publishers "${info}")"
     if [[ -n "${SUBS}" && -n "${PUBS}" ]]; then
@@ -142,6 +143,16 @@ expect_topics() {
   [ "${status}" -ne 0 ]
   [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "node did not exit by itself (timeout: exit ${status})"; false; }
   grep -qF 'topics.input.data' <<<"${output}"
+}
+
+@test "wait_for_endpoints (topic_probe): returns in time when ros2 never ends" {
+  rs_hanging_ros2 "${PROBE_NODE}" "  Subscribers:" "    /t/topic_probe/input/data: std_msgs/msg/String" "  Publishers:" "    /t/topic_probe/output/data: std_msgs/msg/String"
+  sleep 300 &
+  PROBE_PID=$!
+  : >"${PROBE_LOG}"
+  export PROBE_PID PROBE_NODE PROBE_LOG
+  export -f wait_for_endpoints node_topics
+  rs_run_past_hanging_ros2 'wait_for_endpoints && [ "${SUBS}" = /t/topic_probe/input/data ]'
 }
 
 @test "param_no_default lint: topic_probe fixture and ros/ are clean" {
