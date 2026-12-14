@@ -238,7 +238,7 @@ announce() {
 wait_for_topics() {
   local info=""
   for _ in $(seq 1 20); do
-    info="$(ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)" || true
+    info="$(timeout --kill-after=2 10 ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)" || true
     [[ "$(node_topics Subscribers "${info}")" == "$1" && "$(node_topics Publishers "${info}")" == "$2" ]] && return 0
     sleep 1
   done
