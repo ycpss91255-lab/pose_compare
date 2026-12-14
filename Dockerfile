@@ -153,9 +153,9 @@ RUN vi_src=/tmp/vision_interfaces && \
     rm -rf "${vi_src}"
 
 RUN ps_src=/tmp/pipeline_scheduler && \
-    git clone --branch v0.1.2 --depth 1 \
+    git clone --branch v0.2.0-rc2 --depth 1 \
         https://github.com/ycpss91255-lab/pipeline_scheduler.git "${ps_src}" && \
-    test "$(git -C "${ps_src}" rev-parse HEAD)" = 80e0c4764d9dedc131c451e46e046a97b3e19e1d && \
+    test "$(git -C "${ps_src}" rev-parse HEAD)" = 4158847167b48b495e1df2d3b0a1f8440e9233cd && \
     set +u && . "/opt/ros/${ROS_DISTRO}/setup.bash" && set -u && \
     cmake -S "${ps_src}/pipeline_scheduler_msgs" -B "${ps_src}/build" \
         -DCMAKE_BUILD_TYPE=Release \

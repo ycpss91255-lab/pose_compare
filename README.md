@@ -72,7 +72,7 @@ port 宣告在 `module.toml`（排程器的模組契約）：輸入 `pose`、輸
 
 ## 排程器
 
-node 由 pipeline_scheduler 指揮（v0.1.2 的模組契約與整合套件 `pipeline_scheduler_step`），沒有獨立運作模式：沒有排程器的指令時不輸出。
+node 由 pipeline_scheduler 指揮（v0.2.0-rc2 的模組契約與整合套件 `pipeline_scheduler_step`），沒有獨立運作模式：沒有排程器的指令時不輸出。
 
 - node 訂閱 `<scheduler.node>/step_command`（`StepCommand`）與 `<scheduler.node>/wiring`（`Wiring`），發布 `<scheduler.node>/step_status`（`StepStatus`）；只處理 `step` 等於 `scheduler.step` 的指令。
 - `ONCE`：收到即回報 `STARTED`；`input/pose` 依 `header.request_id` 和指令配對，輸入到齊後比對、發布一則 `PoseComparisonArray`，回報 `DONE`；有 pose 被跳過時以 `done_with` 回報 `DONE`，detail 為 `input/pose: skipped: <清單>`。沒有目標、沒有 pose 或全部 pose 都被跳過時不發布，回報 `FAILED`，detail 寫出 `input/pose` 與原因（全部被跳過時為 `input/pose: all <n> items failed: <清單>`）。輸入在 `timeout_ms` 內沒到時由套件回報 `FAILED`。
@@ -80,7 +80,7 @@ node 由 pipeline_scheduler 指揮（v0.1.2 的模組契約與整合套件 `pipe
 - 接線公告（第 4 層）：`scheduler.wiring.enabled` 為 `true` 時，公告中 `step` 等於 `scheduler.step` 的項目會改掉 `pose`、`comparison` 的 topic；為 `false` 時忽略公告。
 - 四個 `scheduler.*` 參數（`scheduler.step`、`scheduler.node`、`scheduler.wiring.enabled`、`scheduler.input_buffer`）都必須有值，缺少或不合法時 node 啟動失敗並寫出參數名稱。
 - port 宣告在 `module.toml`（輸入 `pose`、輸出 `comparison`）；pose_compare 不讀任何請求參數，所以沒有 `[request_params]`。
-- 訊息套件 `pipeline_scheduler_msgs` 固定用 v0.1.2，和 vision_interfaces 一樣在映像裡建置。
+- 訊息套件 `pipeline_scheduler_msgs` 固定用 v0.2.0-rc2，和 vision_interfaces 一樣在映像裡建置。
 
 ## 執行期行為
 
