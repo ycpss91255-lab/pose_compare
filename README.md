@@ -106,7 +106,18 @@ node 由 pipeline_scheduler 指揮（v0.1.2 的模組契約與整合套件 `pipe
 | `just lint` | 在 devel 映像裡跑 `cargo fmt --check` 和 `cargo clippy`（警告視為錯誤） |
 | `just docker run` | 進入 devel 容器的互動 shell |
 
-本機映像名稱是 `<user>/pose_compare:devel`。映像裡已經裝好 vision_interfaces v0.1.0（Dockerfile 以 tag 取得並檢查 commit）。CI（`.github/workflows/main.yaml`）的 `gate` 跑 `just test`。
+本機映像名稱是 `<user>/<目錄名>:devel`：`<user>` 是 `.env.generated` 的 `DOCKER_HUB_USER`，`<目錄名>` 是 repo 根目錄的目錄名（`setup.toml` 第一條 `[[image.rules]]` 是 `@basename`），主 checkout 就是 `<user>/pose_compare:devel`。映像裡已經裝好 vision_interfaces v0.1.0（Dockerfile 以 tag 取得並檢查 commit）。CI（`.github/workflows/main.yaml`）的 `gate` 跑 `just test`。
+
+git worktree 的目錄名是 `<repo>-<suffix>`，映像與 compose project 跟著變成 `<user>/<repo>-<suffix>`，和主 checkout 及其他 worktree 分開，平行跑測試不會互相覆蓋，不需要另外放 `setup.local.toml`。
+
+不要對本 repo 使用 base 的 `prune.sh --worktree-orphans` 清除遺留映像：它把名稱含 `-` 的映像都當成 worktree 映像，並只在 `<workspace>/worktree/<name>/` 找對應的 worktree（`<workspace>` 預設是 `.env.generated` 的 `WS_PATH`）；worktree 不在 `<workspace>/worktree/` 底下時，還在用的 worktree 映像也會被列為遺留。移除 worktree 後，改為手動清除它遺留的映像：先列出，確認哪些屬於已移除的 worktree，再逐一刪除：
+
+```sh
+docker images '<user>/pose_compare-*'
+docker rmi <user>/pose_compare-<suffix>:<tag>
+```
+
+CI 與發布的映像名稱由 `.github/workflows/main.yaml` 的 `image_name`、`archive_name_prefix` 決定，不受目錄名影響。
 
 `just test` 的各段：
 
@@ -130,7 +141,7 @@ node 由 pipeline_scheduler 指揮（v0.1.2 的模組契約與整合套件 `pipe
 - `module.toml` 的 port 要和參數檔的 `topics.<dir>.<port>`、`qos.<dir>.<port>` 一致。
 - Rust 版本 1.85 是 rclrs 0.8 的最低版本，devel 映像固定同一版。
 - ROS 2 Humble 的 `BASE_IMAGE` 寫在 `setup.toml`，不寫成 Dockerfile 的 ARG 預設值，`just base upgrade` 改寫範本管理的 Dockerfile 時才不會遺失。CI 的 build-worker 不讀 `setup.toml`，所以 `.github/workflows/main.yaml` 要再傳一次相同的 `BASE_IMAGE`。
-- `setup.toml` 固定映像名稱：在 `<name>_ws` 目錄下，預設規則會把每個 repo 都解析成 `<name>`。
+- `setup.toml` 的 `@basename` 要排在 `[[image.rules]]` 第一條：在 `<name>_ws` 目錄下，`prefix:docker_`、`suffix:_ws` 會把每個 repo 都解析成 `<name>`。
 
 CI（`.github/workflows/main.yaml`）：
 
