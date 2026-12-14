@@ -84,7 +84,7 @@
         },
         "scheduler": {
           "type": "object",
-          "description": "Scheduler integration (pipeline_scheduler v0.1.2 contract 1.5, 4, 5).",
+          "description": "Scheduler integration (pipeline_scheduler v0.2.0-rc2 contract 1.5, 4, 5).",
           "properties": {
             "step": {
               "type": "string",

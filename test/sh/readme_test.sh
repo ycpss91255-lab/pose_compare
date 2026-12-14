@@ -99,7 +99,7 @@ need_in '執行' \
 
 need_in '排程器' \
 	'pipeline_scheduler' \
-	'v0.1.2' \
+	'v0.2.0-rc2' \
 	'StepCommand' \
 	'StepStatus' \
 	'ONCE' \
