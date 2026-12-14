@@ -124,7 +124,7 @@ node 由 pipeline_scheduler 指揮（v0.1.2 的模組契約與整合套件 `pipe
 檢查工具：
 
 - `script/lint/param_no_default.sh <dir>...`：程式碼裡不能寫參數預設值。掃描各目錄下的 `*.rs`，找 rclrs 0.8 `ParameterBuilder` 寫入預設值的呼叫（`.default(`、`.default_from_iter(`、`.default_string_array(`），比對前先把註解與字串、字元字面值塗掉。違規時每行印出 `<file>:<line>: <reason>` 並回傳 1；乾淨回傳 0；路徑不存在、沒有參數或 find／awk 出錯回傳 2。限制：純文字比對，任何 `.default(` 方法呼叫都算；`.` 和方法名要在同一行；以位元組處理，非 ASCII 字元字面值會被當成 lifetime；只認方法呼叫語法（`ParameterBuilder::default(b, v)` 抓不到）；`.discriminate(...)` 的 closure 不檢查。
-- `script/lint/param_schema.sh <param.yaml> <schema.json>` 或 `script/lint/param_schema.sh --repo <dir>`：用 JSON Schema（Autoware 格式，draft-07）驗證參數檔；`--repo` 檢查 `<dir>/config/<node>.param.yaml` 對 `<dir>/schema/<node>.schema.json`，缺 schema 算失敗。合法回傳 0；違規回傳 1，每筆印出 `<file>: <field path>: <reason>`；用法錯誤、檔案不存在、YAML／JSON 無法解析或 schema 不合法回傳 2。需要 python3、PyYAML 與 jsonschema（devel-test 映像已安裝）。
+- `script/lint/param_schema.sh <param.yaml> <schema.json>` 或 `script/lint/param_schema.sh --repo <dir>`：用 JSON Schema（Autoware 格式，draft-07）驗證參數檔；`--repo` 檢查 `<dir>/config/<node>.param.yaml` 對 `<dir>/schema/<node>.schema.json`，缺 schema 算失敗。合法回傳 0；違規回傳 1，每筆印出 `<file>: <field path>: <reason>`；用法錯誤、檔案不存在、YAML／JSON 無法解析或 schema 不合法回傳 2。需要 python3、PyYAML 與 jsonschema（devel-test 映像已安裝）。數值欄位預設接受 `.nan`、`.inf`、`-.inf`；不允許非有限值的欄位要標註 `"format": "finite"`（例：`"max_range": { "type": "number", "format": "finite" }`），參數檔該欄位為 NaN 或 inf 時驗證失敗並寫出欄位名稱。沒有標註的欄位不受影響，可以用 `.inf` 表示「沒有上限」；其他 `format` 值不檢查。
 
 維護時要同步的地方：
 
