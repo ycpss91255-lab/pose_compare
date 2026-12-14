@@ -50,7 +50,7 @@ node_teardown() {
     kill -KILL -- "-${pid}" 2>/dev/null || kill -KILL "${pid}" 2>/dev/null || true
   done
   wait 2>/dev/null || true
-  ros2 daemon stop >/dev/null 2>&1 || true
+  timeout --kill-after=5 30 ros2 daemon stop >/dev/null 2>&1 || true
 }
 
 rs_node_build_once() {
@@ -88,7 +88,7 @@ require_build() {
 }
 
 share_dir() {
-  ros2 pkg prefix --share pose_compare_ros 2>/dev/null
+  timeout --kill-after=5 60 ros2 pkg prefix --share pose_compare_ros 2>/dev/null
 }
 
 repo_params() {
@@ -153,9 +153,9 @@ dump_node_log() {
 }
 
 wait_for_endpoints() {
-  local info=""
+  local info="" deadline=$((SECONDS + 30))
   SUBS="" PUBS=""
-  for _ in $(seq 1 15); do
+  while ((SECONDS < deadline)); do
     if ! kill -0 "${NODE_PID}" 2>/dev/null; then
       echo "node exited early"
       dump_node_log
