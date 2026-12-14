@@ -12,7 +12,19 @@ setup() {
 trap '' TERM INT HUP
 n=$(($(cat "${FAKE_COUNT}" 2>/dev/null || echo 0) + 1))
 echo "${n}" >"${FAKE_COUNT}"
-while :; do sleep 1; done
+if [[ "${FAKE_MODE}" == hang || "${n}" -le 1 ]]; then
+  while :; do sleep 1; done
+fi
+case "$1" in
+  node)
+    printf '%s\n' "${FAKE_NODE}" '  Subscribers:' "    ${FAKE_NODE}/input/in: std_msgs/msg/String" \
+      '  Publishers:' "    ${FAKE_NODE}/output/out: std_msgs/msg/String"
+    ;;
+  topic)
+    printf '%s\n' 'Node name: pose_compare' 'Node namespace: /t' 'Topic type: std_msgs/msg/String' \
+      'Endpoint type: PUBLISHER' 'QoS profile:' '  Reliability: RELIABLE' '  Durability: VOLATILE'
+    ;;
+esac
 SH
   chmod +x "${FAKE_BIN}/ros2"
   export FAKE_BIN FAKE_COUNT BATS_TEST_TMPDIR
@@ -27,7 +39,7 @@ extract_fn() {
 }
 
 run_bounded() {
-  local prelude="$1" call="$2"
+  local mode="$1" prelude="$2" call="$3"
   local script="${BATS_TEST_TMPDIR}/driver.bash"
   {
     echo "${prelude}"
@@ -44,17 +56,18 @@ SH
     echo "${call}"
   } >"${script}"
   local start=${SECONDS}
-  run timeout --kill-after=5 "${OUTER_LIMIT}" bash "${script}" 3>&-
-  echo "exit=${status} elapsed=$((SECONDS - start))s ros2_calls=$(cat "${FAKE_COUNT}" 2>/dev/null || echo 0)"
+  run env FAKE_MODE="${mode}" FAKE_NODE="${FAKE_NODE}" \
+    timeout --kill-after=5 "${OUTER_LIMIT}" bash "${script}" 3>&-
+  ELAPSED=$((SECONDS - start))
+  echo "mode=${mode} exit=${status} elapsed=${ELAPSED}s ros2_calls=$(cat "${FAKE_COUNT}" 2>/dev/null || echo 0)"
   echo "${output}"
 }
 
-assert_gave_up_in_time() {
+assert_not_stuck() {
   [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || {
     echo "helper did not return within ${OUTER_LIMIT}s (killed by the outer timeout)"
     return 1
   }
-  [ "${status}" -ne 0 ]
 }
 
 node_helper_prelude() {
@@ -62,30 +75,78 @@ node_helper_prelude() {
   echo 'SCHED_NODE=""'
 }
 
+topic_override_prelude() {
+  echo 'PROBE_NODE=/t/topic_probe'
+  extract_fn node_topics "${BATS_TEST_DIRNAME}/05_topic_override.bats"
+  extract_fn wait_for_endpoints "${BATS_TEST_DIRNAME}/05_topic_override.bats"
+}
+
+param_qos_prelude() {
+  extract_fn endpoint_qos "${BATS_TEST_DIRNAME}/07_param_layers_qos.bats"
+}
+
+scheduler_step_prelude() {
+  node_helper_prelude
+  extract_fn wait_for_topics "${BATS_TEST_DIRNAME}/13_scheduler_step.bats"
+}
+
 @test "node_helper wait_for_endpoints: a ros2 that never exits makes it fail within the total limit" {
-  run_bounded "$(node_helper_prelude)" 'wait_for_endpoints'
-  assert_gave_up_in_time
+  FAKE_NODE=/t/pose_compare
+  run_bounded hang "$(node_helper_prelude)" 'wait_for_endpoints'
+  assert_not_stuck
+  [ "${status}" -ne 0 ]
+}
+
+@test "node_helper wait_for_endpoints: a ros2 call that hangs once is retried until it answers" {
+  FAKE_NODE=/t/pose_compare
+  run_bounded once "$(node_helper_prelude)" 'wait_for_endpoints && echo "SUBS=${SUBS}" && echo "PUBS=${PUBS}"'
+  assert_not_stuck
+  [ "${status}" -eq 0 ]
+  grep -qx 'SUBS=/t/pose_compare/input/in' <<<"${output}"
+  grep -qx 'PUBS=/t/pose_compare/output/out' <<<"${output}"
 }
 
 @test "05_topic_override wait_for_endpoints: a ros2 that never exits makes it fail within the total limit" {
-  run_bounded "$(
-    echo 'PROBE_NODE=/t/topic_probe'
-    extract_fn node_topics "${BATS_TEST_DIRNAME}/05_topic_override.bats"
-    extract_fn wait_for_endpoints "${BATS_TEST_DIRNAME}/05_topic_override.bats"
-  )" 'wait_for_endpoints'
-  assert_gave_up_in_time
+  FAKE_NODE=/t/topic_probe
+  run_bounded hang "$(topic_override_prelude)" 'wait_for_endpoints'
+  assert_not_stuck
+  [ "${status}" -ne 0 ]
+}
+
+@test "05_topic_override wait_for_endpoints: a ros2 call that hangs once is retried until it answers" {
+  FAKE_NODE=/t/topic_probe
+  run_bounded once "$(topic_override_prelude)" 'wait_for_endpoints && echo "SUBS=${SUBS}" && echo "PUBS=${PUBS}"'
+  assert_not_stuck
+  [ "${status}" -eq 0 ]
+  grep -qx 'SUBS=/t/topic_probe/input/in' <<<"${output}"
+  grep -qx 'PUBS=/t/topic_probe/output/out' <<<"${output}"
 }
 
 @test "07_param_layers_qos endpoint_qos: a ros2 that never exits makes it fail within the total limit" {
-  run_bounded "$(extract_fn endpoint_qos "${BATS_TEST_DIRNAME}/07_param_layers_qos.bats")" \
-    'endpoint_qos /t/pose_compare/output/comparison PUBLISHER'
-  assert_gave_up_in_time
+  FAKE_NODE=/t/pose_compare
+  run_bounded hang "$(param_qos_prelude)" 'endpoint_qos /t/pose_compare/output/out PUBLISHER'
+  assert_not_stuck
+  [ "${status}" -ne 0 ]
+}
+
+@test "07_param_layers_qos endpoint_qos: a ros2 call that hangs once is retried until it answers" {
+  FAKE_NODE=/t/pose_compare
+  run_bounded once "$(param_qos_prelude)" 'endpoint_qos /t/pose_compare/output/out PUBLISHER'
+  assert_not_stuck
+  [ "${status}" -eq 0 ]
+  grep -qx 'RELIABLE VOLATILE' <<<"${output}"
 }
 
 @test "13_scheduler_step wait_for_topics: a ros2 that never exits makes it fail within the total limit" {
-  run_bounded "$(
-    node_helper_prelude
-    extract_fn wait_for_topics "${BATS_TEST_DIRNAME}/13_scheduler_step.bats"
-  )" 'wait_for_topics /t/pose_compare/input/pose /t/pose_compare/output/comparison'
-  assert_gave_up_in_time
+  FAKE_NODE=/t/pose_compare
+  run_bounded hang "$(scheduler_step_prelude)" 'wait_for_topics /t/pose_compare/input/in /t/pose_compare/output/out'
+  assert_not_stuck
+  [ "${status}" -ne 0 ]
+}
+
+@test "13_scheduler_step wait_for_topics: a ros2 call that hangs once is retried until it answers" {
+  FAKE_NODE=/t/pose_compare
+  run_bounded once "$(scheduler_step_prelude)" 'wait_for_topics /t/pose_compare/input/in /t/pose_compare/output/out'
+  assert_not_stuck
+  [ "${status}" -eq 0 ]
 }
