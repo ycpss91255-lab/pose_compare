@@ -18,7 +18,7 @@ teardown() {
 
 @test "colcon builds the repo: ROS package pose_compare_ros with executable pose_compare" {
   require_build
-  run ros2 pkg executables pose_compare_ros
+  run timeout --kill-after=5 60 ros2 pkg executables pose_compare_ros
   echo "${output}"
   [ "${status}" -eq 0 ]
   grep -qx 'pose_compare_ros pose_compare' <<<"${output}"
