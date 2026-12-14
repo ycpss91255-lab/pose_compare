@@ -161,7 +161,7 @@ wait_for_endpoints() {
       dump_node_log
       return 1
     fi
-    info="$(ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)" || true
+    info="$(timeout --kill-after=2 10 ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)" || true
     SUBS="$(node_topics Subscribers "${info}")"
     PUBS="$(node_topics Publishers "${info}")"
     [[ -n "${SUBS}" && -n "${PUBS}" ]] && return 0
@@ -176,7 +176,7 @@ wait_for_endpoints() {
 seen_node_info() {
   local info="" start="${SECONDS}"
   while ((SECONDS - start < 20)); do
-    if info="$(ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)" && [[ -n "${info}" ]]; then
+    if info="$(timeout --kill-after=2 10 ros2 node info --no-daemon --spin-time 1 "${NODE}" 2>/dev/null)" && [[ -n "${info}" ]]; then
       echo "${info}"
       return 0
     fi
@@ -189,7 +189,7 @@ seen_node_info() {
 topic_type_of() {
   local type="" start="${SECONDS}"
   while ((SECONDS - start < 20)); do
-    type="$(ros2 topic info --no-daemon "$1" 2>/dev/null | awk '/^Type:/ {print $2}')"
+    type="$(timeout --kill-after=2 10 ros2 topic info --no-daemon "$1" 2>/dev/null | awk '/^Type:/ {print $2}')"
     if [[ -n "${type}" ]]; then
       echo "${type}"
       return 0
@@ -203,7 +203,7 @@ topic_type_of() {
 seen_topic_type() {
   local type="" start="${SECONDS}"
   while ((SECONDS - start < 20)); do
-    if type="$(ros2 topic type --no-daemon "$1" 2>/dev/null)" && [[ -n "${type}" ]]; then
+    if type="$(timeout --kill-after=2 10 ros2 topic type --no-daemon "$1" 2>/dev/null)" && [[ -n "${type}" ]]; then
       echo "${type}"
       return 0
     fi
@@ -404,7 +404,7 @@ hold_topics() {
   local info="" start="${SECONDS}" n=0 tries=0 unit="samples"
   while ((SECONDS - start < 5 || (n < 2 && SECONDS - start < 25))); do
     tries=$((tries + 1))
-    info="$(ros2 node info --no-daemon --spin-time 0.5 "${NODE}" 2>/dev/null)" || continue
+    info="$(timeout --kill-after=2 10 ros2 node info --no-daemon --spin-time 0.5 "${NODE}" 2>/dev/null)" || continue
     [[ -n "${info}" ]] || continue
     if [[ "$(node_topics Subscribers "${info}")" != "$1" || "$(node_topics Publishers "${info}")" != "$2" ]]; then
       echo "sample ${tries} (valid ${n}): want sub [$1] pub [$2]; info:"
