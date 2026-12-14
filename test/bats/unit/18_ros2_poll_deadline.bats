@@ -72,7 +72,6 @@ assert_not_stuck() {
 
 node_helper_prelude() {
   echo "source '${BATS_TEST_DIRNAME}/node_helper.bash'"
-  echo 'SCHED_NODE=""'
 }
 
 topic_override_prelude() {
