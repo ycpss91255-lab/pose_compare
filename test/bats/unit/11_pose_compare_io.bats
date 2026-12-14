@@ -34,7 +34,7 @@ check() {
   require_build
   local t
   for t in vision_interfaces/msg/ObjectPoseArray vision_interfaces/msg/PoseComparisonArray; do
-    run ros2 interface show "${t}"
+    run timeout --kill-after=5 60 ros2 interface show "${t}"
     echo "${t}: exit=${status}"
     echo "${output}"
     [ "${status}" -eq 0 ] || return 1

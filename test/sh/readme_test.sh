@@ -90,6 +90,8 @@ need_in '從核心到 ROS' \
 	'NoItems'
 
 need_in '開發' 'just build' 'just test' 'just lint' 'Docker'
+need_in '開發' '"network.ipc" = "private"' 'just docker setup apply'
+need_in '開發' '"format": "finite"'
 need_in '執行' \
 	'ros2 launch pose_compare_ros pose_compare.launch.xml' \
 	'ros2 run pose_compare_ros pose_compare' \
