@@ -13,6 +13,7 @@ setup() {
 
 teardown() {
   node_teardown
+  rs_hanging_ros2_stop
 }
 
 start_target() {
@@ -244,6 +245,14 @@ wait_for_topics() {
   echo "want sub [$1] pub [$2]; last info:"
   echo "${info}"
   return 1
+}
+
+@test "wait_for_topics: returns in time when ros2 never ends" {
+  rs_hanging_ros2 "${NODE}" "  Subscribers:" "    ${IN_TOPIC}: ${IN_TYPE}" "  Publishers:" "    ${OUT_TOPIC}: ${OUT_TYPE}"
+  SCHED_NODE=""
+  export NODE SCHED_NODE IN_TOPIC OUT_TOPIC
+  export -f wait_for_topics node_topics
+  rs_run_past_hanging_ros2 'wait_for_topics "${IN_TOPIC}" "${OUT_TOPIC}"'
 }
 
 @test "Wiring, enabled: this step's entries rewire pose and comparison, and ONCE runs on the new topics" {
