@@ -5,7 +5,7 @@ worker=
 logs=
 finish() {
   local rc=$?
-  trap '' INT TERM
+  trap '' HUP INT TERM
   if ((rc != 0)); then
     if [[ -n "$worker" ]]; then
       kill -KILL -- "-$worker" 2>/dev/null || true
@@ -16,7 +16,7 @@ finish() {
       fi
       case "$rc" in
         124) echo "E2E 執行逾時" ;;
-        130|143) echo "E2E 執行中斷 (rc=$rc)" ;;
+        129|130|143) echo "E2E 執行中斷 (rc=$rc)" ;;
         *) echo "E2E 執行失敗 (rc=$rc)" ;;
       esac
       echo "E2E FAIL"
@@ -29,7 +29,7 @@ finish() {
 }
 
 interrupt() {
-  trap '' INT TERM
+  trap '' HUP INT TERM
   if [[ -n "$worker" ]]; then
     kill -s "$1" -- "-$worker" 2>/dev/null || kill -s "$1" "$worker" 2>/dev/null || true
     wait "$worker" 2>/dev/null || true
@@ -38,6 +38,7 @@ interrupt() {
 }
 
 trap finish EXIT
+trap 'interrupt HUP 129' HUP
 trap 'interrupt INT 130' INT
 trap 'interrupt TERM 143' TERM
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -50,6 +51,7 @@ if [[ ! "$seconds" =~ ^[1-9][0-9]*$ ]]; then
 fi
 
 env --default-signal=INT timeout --kill-after=2 "$seconds" bash -eo pipefail -c '
+  trap "" TTOU
   source script/local/_compose.sh
   echo "建置映像…"
   timeout --foreground --kill-after=2 30m ./script/build.sh test >&2
