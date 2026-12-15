@@ -1,24 +1,61 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
+worker=
+logs=
+finish() {
+  local rc=$?
+  trap '' INT TERM
+  if ((rc != 0)); then
+    if [[ -n "$worker" ]]; then
+      kill -KILL -- "-$worker" 2>/dev/null || true
+    fi
+    if [[ -z "$logs" || ! -f "$logs/output" || "$(tail -n 1 "$logs/output")" != "E2E FAIL" ]]; then
+      if [[ -n "$logs" && -f "$logs/errors" ]]; then
+        tail -n 30 "$logs/errors"
+      fi
+      case "$rc" in
+        124) echo "E2E 執行逾時" ;;
+        130|143) echo "E2E 執行中斷 (rc=$rc)" ;;
+        *) echo "E2E 執行失敗 (rc=$rc)" ;;
+      esac
+      echo "E2E FAIL"
+    fi
+  fi
+  if [[ -n "$logs" ]]; then
+    rm -f "$logs/errors" "$logs/output"
+    rmdir "$logs"
+  fi
+}
+
+interrupt() {
+  trap '' INT TERM
+  if [[ -n "$worker" ]]; then
+    kill -s "$1" -- "-$worker" 2>/dev/null || kill -s "$1" "$worker" 2>/dev/null || true
+    wait "$worker" 2>/dev/null || true
+  fi
+  exit "$2"
+}
+
+trap finish EXIT
+trap 'interrupt INT 130' INT
+trap 'interrupt TERM 143' TERM
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 mkdir -p target
-log=$(mktemp target/e2e.XXXXXXXX)
-trap 'rm -f "$log"' EXIT
-
-rc=0
-output=$(timeout --kill-after=5 35m bash -ec '
-  source script/local/_compose.sh
-  timeout --kill-after=5 15m ./script/build.sh test >&2
-  rs_compose_run test ro -e CARGO_NET_OFFLINE=true -e ROS_LOCALHOST_ONLY=1 \
-    -- "exec timeout --kill-after=5 19m ./script/local/e2e_run.sh"
-' 2>"$log") || rc=$?
-
-if ((rc != 0)) && [[ "$output" != *"E2E FAIL" ]]; then
-  tail -n 30 "$log"
-  echo "$output"
-  echo "E2E 執行失敗或逾時 (rc=$rc)"
-  echo "E2E FAIL"
-  exit "$rc"
+logs=$(mktemp -d target/e2e.XXXXXXXX)
+seconds=${E2E_TIMEOUT_SECONDS:-2100}
+if [[ ! "$seconds" =~ ^[1-9][0-9]*$ ]]; then
+  echo "E2E_TIMEOUT_SECONDS 必須是正整數"
+  exit 1
 fi
-echo "$output"
-exit "$rc"
+
+env --default-signal=INT timeout --kill-after=2 "$seconds" bash -eo pipefail -c '
+  source script/local/_compose.sh
+  echo "建置映像…"
+  timeout --foreground --kill-after=2 30m ./script/build.sh test >&2
+  echo "啟動 test 容器…"
+  rs_compose_run test ro -e CARGO_NET_OFFLINE=true -e ROS_LOCALHOST_ONLY=1 \
+    -- "exec timeout --kill-after=5 19m ./script/local/e2e_run.sh" | tee "$1/output"
+' bash "$logs" </dev/null 2>"$logs/errors" &
+worker=$!
+wait "$worker"
