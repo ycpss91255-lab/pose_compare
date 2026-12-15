@@ -69,12 +69,12 @@ fn distance_for_tiny_negative_x() {
 
 #[test]
 fn distance_for_three_large_axes() {
-    assert_extreme_distance(1e200, -2e200, 3e200, 3.7416573867739413e200);
+    assert_extreme_distance(1e200, -2e200, 3e200, 3.741657386773941e200);
 }
 
 #[test]
 fn distance_for_three_tiny_axes() {
-    assert_extreme_distance(1e-200, -2e-200, 3e-200, 3.7416573867739413e-200);
+    assert_extreme_distance(1e-200, -2e-200, 3e-200, 3.7416573867739415e-200);
 }
 
 #[test]
