@@ -12,3 +12,8 @@ lint *args:
 [positional-arguments]
 build *args:
     ./script/local/build.sh "$@"
+
+[doc('Usage: just e2e')]
+[no-exit-message]
+e2e:
+    @./script/local/e2e.sh
