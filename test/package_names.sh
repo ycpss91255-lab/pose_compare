@@ -1,0 +1,2 @@
+PKG=pose_compare_ros
+CORE=pose_compare_core
