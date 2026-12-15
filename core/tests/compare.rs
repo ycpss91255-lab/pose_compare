@@ -38,9 +38,8 @@ fn offset_1_0_1_from_origin_gives_distance_sqrt_2() {
     assert_comparison(&c, 1.0, 0.0, 1.0, 2.0_f64.sqrt());
 }
 
-fn assert_extreme_distance(x: f64, y: f64, z: f64) {
+fn assert_extreme_distance(x: f64, y: f64, z: f64, expected: f64) {
     let c = compare(&pos(x, y, z), &with_target(pos(0.0, 0.0, 0.0))).unwrap();
-    let expected = x.hypot(y).hypot(z);
     let actual = c.distance;
     assert!(
         actual.is_finite() && (actual - expected).abs() <= 1e-12 * expected,
@@ -50,32 +49,32 @@ fn assert_extreme_distance(x: f64, y: f64, z: f64) {
 
 #[test]
 fn distance_for_large_positive_x() {
-    assert_extreme_distance(1e200, 0.0, 0.0);
+    assert_extreme_distance(1e200, 0.0, 0.0, 1e200);
 }
 
 #[test]
 fn distance_for_large_negative_x() {
-    assert_extreme_distance(-1e200, 0.0, 0.0);
+    assert_extreme_distance(-1e200, 0.0, 0.0, 1e200);
 }
 
 #[test]
 fn distance_for_tiny_positive_x() {
-    assert_extreme_distance(1e-200, 0.0, 0.0);
+    assert_extreme_distance(1e-200, 0.0, 0.0, 1e-200);
 }
 
 #[test]
 fn distance_for_tiny_negative_x() {
-    assert_extreme_distance(-1e-200, 0.0, 0.0);
+    assert_extreme_distance(-1e-200, 0.0, 0.0, 1e-200);
 }
 
 #[test]
 fn distance_for_three_large_axes() {
-    assert_extreme_distance(1e200, -2e200, 3e200);
+    assert_extreme_distance(1e200, -2e200, 3e200, 3.7416573867739413e200);
 }
 
 #[test]
 fn distance_for_three_tiny_axes() {
-    assert_extreme_distance(1e-200, -2e-200, 3e-200);
+    assert_extreme_distance(1e-200, -2e-200, 3e-200, 3.7416573867739413e-200);
 }
 
 #[test]
