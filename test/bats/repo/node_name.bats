@@ -6,11 +6,13 @@ setup() {
   load test_helper
 }
 
-@test "setup.toml pins the image name: first [[image.rules]] rule is string:pose_compare" {
-  local rule
+@test "setup.toml names the image after the directory: first [[image.rules]] rule is @basename and no string: rule" {
+  local rule strings
   rule="$(yq -p toml -oy '.image.rules[0].rule' "${RS_SRC}/setup.toml")"
-  echo "first image rule: [${rule}]"
-  [ "${rule}" = "string:pose_compare" ]
+  strings="$(yq -p toml -oy '.image.rules[].rule | select(test("^string:"))' "${RS_SRC}/setup.toml")"
+  echo "first image rule: [${rule}] string: rules: [${strings}]"
+  [ "${rule}" = "@basename" ]
+  [ -z "${strings}" ]
 }
 
 @test "every workflow job that sets with.image_name uses pose_compare" {
