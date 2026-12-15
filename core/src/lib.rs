@@ -32,6 +32,6 @@ pub fn compare(actual: &Position, config: &CompareConfig) -> Result<PoseComparis
         dx,
         dy,
         dz,
-        distance: (dx * dx + dy * dy + dz * dz).sqrt(),
+        distance: dx.hypot(dy).hypot(dz),
     })
 }
