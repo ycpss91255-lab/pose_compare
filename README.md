@@ -89,7 +89,7 @@ node 由 pipeline_scheduler 指揮（v0.2.0-rc2 的模組契約與整合套件 `
   - 檔名是 node 完整名稱去掉開頭的 `/`，其餘 `/` 換成 `.`（`/t/pose_compare` → `t.pose_compare`）。
   - 內容是 `<pid> <starttime>`，starttime 是 `/proc/<pid>/stat` 的第 22 欄，所以 PID 被別的程序重用時不會被當成就緒。檔案先寫在旁邊再改名，不會讀到寫了一半的內容。
   - `node_ready <node 完整名稱>`：就緒回傳 0，未就緒回傳 1，用法錯誤（`-h`、`--help`、沒有或多個參數、空名稱）回傳 2。只讀本機檔案，不查詢 ROS graph，適合當 Docker healthcheck。
-- 結束：rclrs 本身不處理訊號。node 收到第一個 SIGINT 或 SIGTERM 時讓 spin 返回並正常結束（刪除就緒檔）；同一種訊號再收到一次就照預設動作結束，卡住的 node 仍然可以中斷。
+- 訊號處理器安裝後，每次收到 SIGINT 或 SIGTERM 都會將停止工作排入 executor。即使訊號早於 spin 抵達，node 也會在 spin 開始後正常結束並刪除就緒檔。
 - log：核心只用 `log` crate 記錄，node 把紀錄轉給自己的 ROS logger（送到 rosout）。
   - 等級對應：trace、debug → DEBUG，info → INFO，warn → WARN，error → ERROR；印出哪些由 ROS logger 的等級（`--log-level`）決定。
   - 同一個 `file:line` 每秒最多轉送一筆，不分等級，其餘丟棄。
@@ -142,7 +142,9 @@ CI 與發布的映像名稱由 `.github/workflows/main.yaml` 的 `image_name`、
 - `config/` 最上層的每個 `*.param.yaml` 在 `ros/share/config/` 都要有一個指向它的 symlink，安裝時才會複製到 `share/pose_compare_ros/config/`；少了會讓 `07_param_layers_qos.bats` 失敗。`config/` 還放 base 的元件目錄，所以不整個安裝。
 - `module.toml` 的 port 要和參數檔的 `topics.<dir>.<port>`、`qos.<dir>.<port>` 一致。
 - Rust 版本 1.85 是 rclrs 0.8 的最低版本，devel 映像固定同一版。
-- ROS 2 Humble 的 `BASE_IMAGE` 寫在 `setup.toml`，不寫成 Dockerfile 的 ARG 預設值，`just base upgrade` 改寫範本管理的 Dockerfile 時才不會遺失。CI 的 build-worker 不讀 `setup.toml`，所以 `.github/workflows/main.yaml` 要再傳一次相同的 `BASE_IMAGE`。
+- ROS 2 Humble 使用 `BASE_IMAGE=ros:humble-ros-base` 與 `RUNTIME_IMAGE=ros:humble-ros-core`。更換 ROS 版本時，請同步更新 `setup.toml` 和 `.github/workflows/main.yaml` 的兩個值，因為 CI 的 build-worker 不讀 `setup.toml`。
+- `just docker build runtime` 使用 builder 的 release 安裝結果，沿用 `/opt/ros/humble` 下的 vision_interfaces 與 pipeline_scheduler_msgs。進入容器時會自動載入 `/opt/app/install/setup.bash`。
+- `just test --filter runtime-test` 與 CI 會建置 `runtime-test` stage，在 runtime 上檢查 ros-env 各套件的 C typesupport 函式庫，對每個 ELF 執行檔跑 `ldd` 檢查相依函式庫與符號版本，並分別用 `ros2 run`、`ros2 launch` 啟動節點並等待就緒。任一檢查失敗就會中止建置。
 - `setup.toml` 的 `@basename` 要排在 `[[image.rules]]` 第一條：在 `<name>_ws` 目錄下，`prefix:docker_`、`suffix:_ws` 會把每個 repo 都解析成 `<name>`。
 
 CI（`.github/workflows/main.yaml`）：
