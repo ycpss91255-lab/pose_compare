@@ -126,6 +126,8 @@ CI 與發布的映像名稱由 `.github/workflows/main.yaml` 的 `image_name`、
 3. 在 test-tools 映像跑 `test/bats/repo/`（justfile、CI workflow、`test/sh/` 的檢查）。
 4. 在 test-tools 映像跑 `test/bats/image/`：掛載目前 docker context 的 socket，建 Dockerfile 的 stage 再檢查；映像只在本機標記為 `pose_compare-spec:*`（可用 `RS_SPEC_REPO` 改），不推送。其中一個 spec 需要網路（crates.io）。
 
+`just test` 的測試容器（compose 的 `test` 服務）使用 private IPC：`setup.toml` 的 `["stage:devel-test"]` 設 `"network.ipc" = "private"`。測試裡的 ROS 節點用 Fast DDS 共享記憶體傳輸，在 host IPC 下會把 `fastrtps_*` 檔寫進主機 `/dev/shm`，節點異常結束就留下並累積，也會經共享記憶體和主機或其他容器的 DDS 參與者互通。private IPC 讓這些檔案留在容器自己的 `/dev/shm`，容器移除時一起清掉，容器內節點之間仍走共享記憶體。`/dev/shm` 大小是 Docker 預設 64 MB，可用 `[resources] shm_size` 調整（只對非 host IPC 的服務生效）。devel 服務（`just docker run`）維持 `[network]` 的 `ipc = "host"`，執行期預設不變。`compose.yaml` 由 `setup.toml` 產生，升級到這個版本後要重新跑一次 `just docker setup apply`，測試容器才會改用 private IPC。
+
 `just test` 的額外參數交給 bats（例：`just test --filter gate`）；`just build` 的額外參數交給 `cargo build`（例：`just build --release`），輸出在 `target/`。
 
 程式碼與設定檔不寫註解，說明寫在 commit 訊息與本 README；`test/sh/no_comments_test.sh` 檢查 `.base/` 以外的檔案。例外：shebang、`# syntax=`、SPDX 行、工具指令（`# shellcheck ...`、`# hadolint ignore=...`），以及用 SHA 固定的 action 後面的版本標記（`# v4`）。
@@ -133,7 +135,7 @@ CI 與發布的映像名稱由 `.github/workflows/main.yaml` 的 `image_name`、
 檢查工具：
 
 - `script/lint/param_no_default.sh <dir>...`：程式碼裡不能寫參數預設值。掃描各目錄下的 `*.rs`，找 rclrs 0.8 `ParameterBuilder` 寫入預設值的呼叫（`.default(`、`.default_from_iter(`、`.default_string_array(`），比對前先把註解與字串、字元字面值塗掉。違規時每行印出 `<file>:<line>: <reason>` 並回傳 1；乾淨回傳 0；路徑不存在、沒有參數或 find／awk 出錯回傳 2。限制：純文字比對，任何 `.default(` 方法呼叫都算；`.` 和方法名要在同一行；以位元組處理，非 ASCII 字元字面值會被當成 lifetime；只認方法呼叫語法（`ParameterBuilder::default(b, v)` 抓不到）；`.discriminate(...)` 的 closure 不檢查。
-- `script/lint/param_schema.sh <param.yaml> <schema.json>` 或 `script/lint/param_schema.sh --repo <dir>`：用 JSON Schema（Autoware 格式，draft-07）驗證參數檔；`--repo` 檢查 `<dir>/config/<node>.param.yaml` 對 `<dir>/schema/<node>.schema.json`，缺 schema 算失敗。合法回傳 0；違規回傳 1，每筆印出 `<file>: <field path>: <reason>`；用法錯誤、檔案不存在、YAML／JSON 無法解析或 schema 不合法回傳 2。需要 python3、PyYAML 與 jsonschema（devel-test 映像已安裝）。
+- `script/lint/param_schema.sh <param.yaml> <schema.json>` 或 `script/lint/param_schema.sh --repo <dir>`：用 JSON Schema（Autoware 格式，draft-07）驗證參數檔；`--repo` 檢查 `<dir>/config/<node>.param.yaml` 對 `<dir>/schema/<node>.schema.json`，缺 schema 算失敗。合法回傳 0；違規回傳 1，每筆印出 `<file>: <field path>: <reason>`；用法錯誤、檔案不存在、YAML／JSON 無法解析或 schema 不合法回傳 2。需要 python3、PyYAML 與 jsonschema（devel-test 映像已安裝）。數值欄位預設接受 `.nan`、`.inf`、`-.inf`；不允許非有限值的欄位要標註 `"format": "finite"`（例：`"max_range": { "type": "number", "format": "finite" }`），參數檔該欄位為 NaN 或 inf 時驗證失敗並寫出欄位名稱。沒有標註的欄位不受影響，可以用 `.inf` 表示「沒有上限」；其他 `format` 值不檢查。
 
 維護時要同步的地方：
 

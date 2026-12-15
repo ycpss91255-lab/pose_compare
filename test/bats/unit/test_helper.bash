@@ -71,3 +71,37 @@ rs_fixture_build_once() {
     source "${ws}/install/setup.bash"
   fi
 }
+
+rs_hanging_ros2() {
+  FAKE_ROS2_BIN="${BATS_TEST_TMPDIR}/hanging_ros2"
+  FAKE_ROS2_COUNT="${FAKE_ROS2_BIN}/count"
+  FAKE_ROS2_PID="${FAKE_ROS2_BIN}/pid"
+  mkdir -p "${FAKE_ROS2_BIN}"
+  printf '%s\n' "$@" >"${FAKE_ROS2_BIN}/out"
+  cat >"${FAKE_ROS2_BIN}/ros2" <<'SH'
+#!/usr/bin/env bash
+dir="$(dirname "$0")"
+n=$(($(cat "${dir}/count" 2>/dev/null || echo 0) + 1))
+echo "${n}" >"${dir}/count"
+if [[ "${n}" -eq 1 ]]; then
+  echo "$$" >"${dir}/pid"
+  exec sleep 120
+fi
+cat "${dir}/out"
+SH
+  chmod +x "${FAKE_ROS2_BIN}/ros2"
+}
+
+rs_hanging_ros2_stop() {
+  [[ -n "${FAKE_ROS2_PID:-}" && -s "${FAKE_ROS2_PID}" ]] || return 0
+  kill -KILL "$(cat "${FAKE_ROS2_PID}")" 2>/dev/null || true
+}
+
+rs_run_past_hanging_ros2() {
+  run timeout --kill-after=2 40 env PATH="${FAKE_ROS2_BIN}:${PATH}" bash -c "$1" 3>&-
+  echo "exit=${status} ros2_calls=$(cat "${FAKE_ROS2_COUNT}" 2>/dev/null || echo 0)"
+  echo "${output}"
+  [ "${status}" -ne 124 ] && [ "${status}" -ne 137 ] || { echo "hung on a ros2 call that never ends"; return 1; }
+  [ "${status}" -eq 0 ]
+  [ "$(cat "${FAKE_ROS2_COUNT}")" -ge 2 ]
+}
