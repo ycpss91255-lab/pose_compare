@@ -33,6 +33,52 @@ fn offset_3_4_0_from_origin_gives_distance_5() {
 }
 
 #[test]
+fn offset_1_0_1_from_origin_gives_distance_sqrt_2() {
+    let c = compare(&pos(1.0, 0.0, 1.0), &with_target(pos(0.0, 0.0, 0.0))).unwrap();
+    assert_comparison(&c, 1.0, 0.0, 1.0, 2.0_f64.sqrt());
+}
+
+fn assert_extreme_distance(x: f64, y: f64, z: f64) {
+    let c = compare(&pos(x, y, z), &with_target(pos(0.0, 0.0, 0.0))).unwrap();
+    let expected = x.hypot(y).hypot(z);
+    let actual = c.distance;
+    assert!(
+        actual.is_finite() && (actual - expected).abs() <= 1e-12 * expected,
+        "distance for ({x:e}, {y:e}, {z:e}): expected {expected:e}, got {actual:e}"
+    );
+}
+
+#[test]
+fn distance_for_large_positive_x() {
+    assert_extreme_distance(1e200, 0.0, 0.0);
+}
+
+#[test]
+fn distance_for_large_negative_x() {
+    assert_extreme_distance(-1e200, 0.0, 0.0);
+}
+
+#[test]
+fn distance_for_tiny_positive_x() {
+    assert_extreme_distance(1e-200, 0.0, 0.0);
+}
+
+#[test]
+fn distance_for_tiny_negative_x() {
+    assert_extreme_distance(-1e-200, 0.0, 0.0);
+}
+
+#[test]
+fn distance_for_three_large_axes() {
+    assert_extreme_distance(1e200, -2e200, 3e200);
+}
+
+#[test]
+fn distance_for_three_tiny_axes() {
+    assert_extreme_distance(1e-200, -2e-200, 3e-200);
+}
+
+#[test]
 fn offset_from_non_origin_target() {
     let c = compare(&pos(2.0, 4.0, 5.0), &with_target(pos(1.0, 2.0, 3.0))).unwrap();
     assert_comparison(&c, 1.0, 2.0, 2.0, 3.0);
