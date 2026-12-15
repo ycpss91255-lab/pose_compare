@@ -145,6 +145,31 @@ print(" ".join(sorted(yaml.safe_load(open(sys.argv[1]))["/**"]["ros__parameters"
   done
 }
 
+@test "schema rejects non-finite target.position.x/y/z and reports the field path" {
+  require_files
+  schema_check "${REPO_CONFIG}"
+  [ "${status}" -eq 0 ]
+
+  local k v p f failed=0
+  for k in x y z; do
+    p="target.position.${k}"
+    for v in .nan .inf -.inf; do
+      f="${BATS_TEST_TMPDIR}/${k}_${v}.param.yaml"
+      variant "${f}" "${p}" "${v}"
+      echo "${p}=${v}"
+      schema_check "${f}"
+      if [ "${status}" -ne 1 ]; then
+        echo "expected exit 1 for ${p}=${v}"
+        failed=1
+      elif ! grep -qF "/**.ros__parameters.${p}: " <<<"${output}"; then
+        echo "does not name /**.ros__parameters.${p}"
+        failed=1
+      fi
+    done
+  done
+  [ "${failed}" -eq 0 ]
+}
+
 @test "schema rejects unknown keys under target and target.position" {
   require_files
   local p f
