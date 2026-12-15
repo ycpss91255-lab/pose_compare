@@ -1,0 +1,9 @@
+{
+  "header": {"request_id": "e2e-001", "frame_id": "cam"},
+  "comparisons": [
+    {"prompt_name": "cup", "instance_id": 3, "dx": 1.0, "dy": 1.0, "dz": 0.0, "distance": 1.4142135623730951},
+    {"prompt_name": "box", "instance_id": 8, "dx": -1.0, "dy": 2.0, "dz": 2.0, "distance": 3.0}
+  ],
+  "step_status": {"request_id": "e2e-001", "state": "DONE"},
+  "tolerance": 1e-9
+}

@@ -1,0 +1,17 @@
+{
+  "header": {"request_id": "e2e-001", "frame_id": "cam"},
+  "poses": [
+    {
+      "prompt_name": "cup",
+      "instance_id": 3,
+      "pose": {"position": {"x": 1.5, "y": 1.25, "z": 1.0}, "orientation": {"w": 1.0}},
+      "normal": {"z": -1.0}
+    },
+    {
+      "prompt_name": "box",
+      "instance_id": 8,
+      "pose": {"position": {"x": -0.5, "y": 2.25, "z": 3.0}, "orientation": {"w": 1.0}},
+      "normal": {"z": -1.0}
+    }
+  ]
+}
