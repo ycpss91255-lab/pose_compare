@@ -182,11 +182,19 @@ launch 檔不設定 namespace：node 跑在呼叫端 push 的 namespace（例如
 just e2e
 ```
 
-指令在 Docker 的 test 容器（bridge 網路、private IPC）中用 colcon 建置 `pose_compare_ros`，以 `example/pose_compare.param.yaml` 啟動節點，再送出 `ONCE` 指令與 `example/input.json` 的兩組合成姿態。收到比較結果和最終狀態後，逐欄比對 `example/expected.json`。整體時限為 35 分鐘，失敗或逾時會印出原因和 `E2E FAIL`，並以非零狀態結束。
+指令在 Docker 的 test 容器（bridge 網路、private IPC）中用 colcon 建置 `pose_compare_ros`，以 `example/pose_compare.param.yaml` 啟動節點，再送出 `ONCE` 指令與 `example/input.json` 的兩組合成姿態。收到比較結果和最終狀態後，逐欄比對 `example/expected.json`。
+
+首次執行可能需要下載及建置映像，因此映像建置時限為 30 分鐘。整體時限預設為 35 分鐘，包含建置映像的時間。可用 `E2E_TIMEOUT_SECONDS` 指定整體時限（正整數秒），例如 `E2E_TIMEOUT_SECONDS=2400 just e2e`。失敗、逾時或中斷時會印出原因和 `E2E FAIL`，並以非零狀態結束。
 
 預期輸出（欄位：實際值／預期值／絕對容差）：
 
 ```text
+建置映像…
+啟動 test 容器…
+建置 pose_compare_ros…
+啟動 node…
+送出 ONCE 與合成姿態，等待比較結果與 StepStatus…
+比對預期輸出…
 header.request_id：e2e-001／e2e-001／0
 header.frame_id：cam／cam／0
 comparisons.length：2／2／0
