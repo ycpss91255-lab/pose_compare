@@ -71,9 +71,9 @@
               "type": "object",
               "description": "Target position, camera frame, metres; used only when enabled is true.",
               "properties": {
-                "x": { "type": "number" },
-                "y": { "type": "number" },
-                "z": { "type": "number" }
+                "x": { "type": "number", "format": "finite" },
+                "y": { "type": "number", "format": "finite" },
+                "z": { "type": "number", "format": "finite" }
               },
               "required": ["x", "y", "z"],
               "additionalProperties": false
